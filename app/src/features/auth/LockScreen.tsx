@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Avatar, Logo, RoleChip } from '../../components/Brand'
+import { Icon } from '../../components/Icon'
 import { PinPad } from '../../components/PinPad'
 import type { LocalUser } from '../../db/schema'
 import { session } from '../../core'
@@ -37,20 +39,25 @@ export function LockScreen({ users, onAddUser }: Props) {
 
   if (!picked) {
     return (
-      <div className="card wide">
-        <h1>ใครกำลังใช้เครื่อง</h1>
-        <p className="muted">แตะชื่อของคุณ</p>
-        <div className="user-grid">
-          {users.map((u) => (
-            <button key={u.user_id} type="button" className="user-tile" onClick={() => setPicked(u)}>
-              <span className="user-name">{u.display_name}</span>
-              <span className="user-role">{ROLE_LABEL[u.role]}</span>
-            </button>
-          ))}
+      <div className="stack">
+        <Logo width={240} />
+        <div className="card wide t-center">
+          <h1>ใครกำลังใช้เครื่อง</h1>
+          <p className="muted">แตะชื่อของคุณ</p>
+          <div className="user-grid">
+            {users.map((u) => (
+              <button key={u.user_id} type="button" className="user-tile" onClick={() => setPicked(u)}>
+                <Avatar name={u.display_name} />
+                <span className="user-name">{u.display_name}</span>
+                <RoleChip role={u.role} />
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn btn-link" onClick={onAddUser}>
+            <Icon name="plus" />
+            เพิ่มผู้ใช้ในเครื่องนี้
+          </button>
         </div>
-        <button type="button" className="btn btn-plain" onClick={onAddUser}>
-          + เพิ่มผู้ใช้ในเครื่องนี้
-        </button>
       </div>
     )
   }
@@ -102,11 +109,11 @@ export function LockScreen({ users, onAddUser }: Props) {
 
   if (waitLeft > 0) {
     return (
-      <div className="card">
+      <div className="card t-center">
         <h1>ใส่ PIN ผิด {MAX_TRIES} ครั้ง</h1>
         <p className="big-number">{waitLeft}</p>
         <p className="muted">รออีก {waitLeft} วินาทีแล้วลองใหม่</p>
-        <button type="button" className="btn btn-plain" onClick={back}>
+        <button type="button" className="btn btn-link" onClick={back}>
           ย้อนกลับ
         </button>
       </div>
@@ -115,7 +122,7 @@ export function LockScreen({ users, onAddUser }: Props) {
 
   if (stage.name === 'new') {
     return (
-      <div className="card">
+      <div className="card t-center pin-card">
         <PinPad
           key="new"
           title="ตั้ง PIN ใหม่"
@@ -135,7 +142,7 @@ export function LockScreen({ users, onAddUser }: Props) {
   if (stage.name === 'confirm') {
     const { first } = stage
     return (
-      <div className="card">
+      <div className="card t-center pin-card">
         <PinPad
           key="confirm"
           title="ใส่ PIN อีกครั้ง"
@@ -155,9 +162,10 @@ export function LockScreen({ users, onAddUser }: Props) {
   }
 
   return (
-    <div className="card">
+    <div className="card t-center pin-card">
       <PinPad
         key="pin"
+        lead={<Avatar name={user.display_name} />}
         title={user.display_name}
         hint={`${ROLE_LABEL[user.role]} · ใส่ PIN`}
         error={error}

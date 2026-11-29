@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type FormEvent } from 'react'
+import { Avatar, RoleChip } from '../../components/Brand'
+import { Icon } from '../../components/Icon'
 import { db } from '../../core'
 import type { LocalUser, Role } from '../../db/schema'
 import { useOnline } from '../../hooks'
@@ -55,11 +57,12 @@ export function StaffPage({ user }: Props) {
       <ul className="staff-list">
         {staff.map((p) => (
           <li key={p.user_id}>
-            <div>
-              <strong>{p.display_name}</strong>
-              <span className="muted">
-                {ROLE_LABEL[p.role]}
-                {!p.active && ' · ปิดการใช้งาน'}
+            <Avatar name={p.display_name} small />
+            <div className="grow">
+              <span className="nm">{p.display_name}</span>
+              <span>
+                <RoleChip role={p.role} />
+                {!p.active && <span className="muted"> · ปิดการใช้งาน</span>}
               </span>
             </div>
             {resetting === p.user_id ? (
@@ -75,6 +78,7 @@ export function StaffPage({ user }: Props) {
                     }, `รีเซ็ต PIN ของ ${p.display_name} แล้ว ครั้งต่อไปจะต้องตั้ง PIN ใหม่`)
                   }
                 >
+                  <Icon name="key" />
                   ยืนยันรีเซ็ต PIN
                 </button>
                 <button type="button" className="btn" onClick={() => setResetting(null)}>
@@ -83,6 +87,7 @@ export function StaffPage({ user }: Props) {
               </div>
             ) : (
               <button type="button" className="btn" disabled={!online} onClick={() => setResetting(p.user_id)}>
+                <Icon name="key" />
                 รีเซ็ต PIN
               </button>
             )}
@@ -90,9 +95,15 @@ export function StaffPage({ user }: Props) {
         ))}
       </ul>
 
-      {notice && <p className="notice">{notice}</p>}
+      {notice && (
+        <p className="notice">
+          <Icon name="check" />
+          {notice}
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
+          <Icon name="alert" />
           {error}
         </p>
       )}
@@ -102,22 +113,30 @@ export function StaffPage({ user }: Props) {
         <p className="muted">
           ขั้นแรกสร้างบัญชี (อีเมล + รหัสผ่าน) ที่ Supabase Dashboard &gt; Authentication &gt; Users แล้วกรอกอีเมลเดียวกันที่นี่
         </p>
-        <label>
+        <label className="field">
           อีเมลของบัญชี
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span className="input">
+            <Icon name="mail" />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </span>
         </label>
-        <label>
+        <label className="field">
           ชื่อที่แสดง
-          <input required value={name} onChange={(e) => setName(e.target.value)} />
+          <span className="input">
+            <Icon name="user" />
+            <input required value={name} onChange={(e) => setName(e.target.value)} />
+          </span>
         </label>
         <div className="choice">
           {(['server', 'cashier'] as const).map((r) => (
-            <button key={r} type="button" className={role === r ? 'btn btn-selected' : 'btn'} aria-pressed={role === r} onClick={() => setRole(r)}>
+            <button key={r} type="button" className={role === r ? 'opt on' : 'opt'} aria-pressed={role === r} onClick={() => setRole(r)}>
+              {role === r && <Icon name="check" />}
               {ROLE_LABEL[r]}
             </button>
           ))}
         </div>
         <button className="btn btn-primary" disabled={busy || !online}>
+          <Icon name="plus" />
           {online ? 'เพิ่มพนักงาน' : 'ต้องออนไลน์ก่อน'}
         </button>
       </form>

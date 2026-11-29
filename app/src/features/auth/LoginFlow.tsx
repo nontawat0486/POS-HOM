@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { Logo } from '../../components/Brand'
+import { Icon } from '../../components/Icon'
 import { PinPad } from '../../components/PinPad'
 import type { Profile } from '../../db/schema'
 import { UserError, bootstrapStore, cancelLogin, completeLogin, hasPin, setPin, signIn, verifyPinRemote } from './authService'
@@ -60,16 +62,24 @@ export function LoginFlow({ onCancel }: Props) {
       })
     }
     return (
+      <div className="stack">
+      <Logo width={180} />
       <form className="card form" onSubmit={submit}>
         <h1>เข้าสู่ระบบ</h1>
         <p className="muted">ใช้ครั้งแรกบนเครื่องนี้เท่านั้น ครั้งต่อไปใช้ PIN</p>
-        <label>
+        <label className="field">
           อีเมล
-          <input type="email" autoComplete="username" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span className="input">
+            <Icon name="mail" />
+            <input type="email" autoComplete="username" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </span>
         </label>
-        <label>
+        <label className="field">
           รหัสผ่าน
-          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="input">
+            <Icon name="lock" />
+            <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </span>
         </label>
         <p className="error" role="alert">
           {error ?? ' '}
@@ -78,11 +88,12 @@ export function LoginFlow({ onCancel }: Props) {
           {busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
         </button>
         {onCancel && (
-          <button type="button" className="btn btn-plain" disabled={busy} onClick={onCancel}>
+          <button type="button" className="btn btn-link" disabled={busy} onClick={onCancel}>
             ย้อนกลับ
           </button>
         )}
       </form>
+      </div>
     )
   }
 
@@ -92,6 +103,8 @@ export function LoginFlow({ onCancel }: Props) {
       void run(async () => afterProfile(await bootstrapStore(step.userId, storeName, displayName)))
     }
     return (
+      <div className="stack">
+      <Logo width={180} />
       <form className="card form" onSubmit={submit}>
         <h1>บัญชีนี้ยังไม่อยู่ในร้านใด</h1>
         <p className="muted">
@@ -99,13 +112,17 @@ export function LoginFlow({ onCancel }: Props) {
           <br />
           ถ้าคุณเป็นเจ้าของและยังไม่มีร้าน กรอกด้านล่างเพื่อสร้างร้าน
         </p>
-        <label>
+        <label className="field">
           ชื่อร้าน
-          <input required value={storeName} onChange={(e) => setStoreName(e.target.value)} />
+          <span className="input">
+            <input required value={storeName} onChange={(e) => setStoreName(e.target.value)} />
+          </span>
         </label>
-        <label>
+        <label className="field">
           ชื่อของคุณ (ที่แสดงในระบบ)
-          <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          <span className="input">
+            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          </span>
         </label>
         <p className="error" role="alert">
           {error ?? ' '}
@@ -113,17 +130,18 @@ export function LoginFlow({ onCancel }: Props) {
         <button className="btn btn-primary" disabled={busy}>
           {busy ? 'กำลังสร้างร้าน…' : 'สร้างร้านและเป็นเจ้าของ'}
         </button>
-        <button type="button" className="btn btn-plain" disabled={busy} onClick={() => restart(step.userId)}>
+        <button type="button" className="btn btn-link" disabled={busy} onClick={() => restart(step.userId)}>
           ย้อนกลับ
         </button>
       </form>
+      </div>
     )
   }
 
   if (step.name === 'pin-enter') {
     const { profile } = step
     return (
-      <div className="card">
+      <div className="card t-center pin-card">
         <PinPad
           title={`สวัสดี ${profile.display_name}`}
           hint="ใส่ PIN ของคุณ"
@@ -147,7 +165,7 @@ export function LoginFlow({ onCancel }: Props) {
   if (step.name === 'pin-new') {
     const { profile } = step
     return (
-      <div className="card">
+      <div className="card t-center pin-card">
         <PinPad
           title="ตั้ง PIN ของคุณ"
           hint="ตัวเลข 4 ถึง 6 หลัก ใช้ทุกครั้งที่เริ่มใช้เครื่อง ห้ามบอกคนอื่น"
@@ -165,7 +183,7 @@ export function LoginFlow({ onCancel }: Props) {
 
   const { profile, first } = step
   return (
-    <div className="card">
+    <div className="card t-center pin-card">
       <PinPad
         key="confirm"
         title="ใส่ PIN อีกครั้ง"

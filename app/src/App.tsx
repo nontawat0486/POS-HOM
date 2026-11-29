@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { engine } from './core'
+import { Icon, type IconName } from './components/Icon'
 import { StatusBar } from './components/StatusBar'
 import type { DeviceInfo, LocalUser } from './db/schema'
 import { DeviceSetup } from './features/auth/DeviceSetup'
@@ -9,6 +10,8 @@ import { LoginFlow } from './features/auth/LoginFlow'
 import { getDevice } from './features/auth/authService'
 import { isConfigured } from './features/auth/clients'
 import { StaffPage } from './features/staff/StaffPage'
+import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
+import { useReviewCounts } from './features/review/useReview'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
 import { useActiveUser, useActiveUserId, useDeviceUsers } from './hooks'
 
@@ -82,47 +85,97 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'staff' | 'sync'
+type Page = 'home' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('conflicts')
+  const review = useReviewCounts()
   // Role checks here only hide buttons; the database enforces the real rules
   const isOwner = user.role === 'owner'
 
+  // Opens the tab that has something; conflicts first when both do (spec 3.1)
+  function openReview() {
+    setReviewTab(review.conflictBills > 0 || review.failedGroups === 0 ? 'conflicts' : 'failed')
+    setPage('review')
+  }
+
   return (
     <div className="shell">
-      <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} />
+      <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
       <main className="content">
         {page !== 'home' && (
-          <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
-            ← กลับหน้าหลัก
-          </button>
+          <div className="page">
+            <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
+              <Icon name="left" />
+              กลับหน้าหลัก
+            </button>
+          </div>
         )}
         {page === 'home' && (
           <section className="page">
             <h1>หน้าหลัก</h1>
             <div className="tile-grid">
-              <Tile label="ขาย" note="ยังไม่เปิดใช้" />
-              <Tile label="ครัว" note="ยังไม่เปิดใช้" />
-              <Tile label="สต็อก" note="ยังไม่เปิดใช้" />
-              <Tile label="รายงาน" note="ยังไม่เปิดใช้" />
-              {isOwner && <Tile label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
-              <Tile label="สถานะการส่งข้อมูล" note="ดูรายการที่ยังไม่ส่ง" onClick={() => setPage('sync')} />
+              <Tile icon="bag" label="ขาย" />
+              <Tile icon="utensils" label="ครัว" />
+              <Tile icon="box" label="สต็อก" />
+              <Tile icon="chart" label="รายงาน" />
+              {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
+              {isOwner && (
+                <Tile
+                  icon="clip"
+                  label="ตรวจข้อมูล"
+                  note="บิลที่แก้ซ้อนกัน · รายการส่งไม่ผ่าน"
+                  badge={review.total}
+                  onClick={openReview}
+                />
+              )}
+              <Tile icon="upload" label="สถานะการส่งข้อมูล" note="ดูรายการที่ยังไม่ส่ง" onClick={() => setPage('sync')} />
             </div>
           </section>
         )}
         {page === 'staff' && isOwner && <StaffPage user={user} />}
-        {page === 'sync' && <SyncIssuesPage />}
+        {page === 'sync' && <SyncIssuesPage role={user.role} />}
+        {page === 'review' && isOwner && <ReviewPage key={reviewTab} user={user} device={device} initialTab={reviewTab} />}
       </main>
     </div>
   )
 }
 
-function Tile({ label, note, onClick }: { label: string; note: string; onClick?: () => void }) {
+/**
+ * A tile with no action is not open yet: dashed border, lock icon and the words "ยังไม่เปิดใช้"
+ * instead of faded text (brand.md §6). A badge turns the tile to the warning colour.
+ */
+function Tile({
+  icon,
+  label,
+  note,
+  badge,
+  onClick,
+}: {
+  icon: IconName
+  label: string
+  note?: string
+  badge?: number
+  onClick?: () => void
+}) {
+  const alert = (badge ?? 0) > 0
+  const off = !onClick
   return (
-    <button type="button" className="tile" disabled={!onClick} onClick={onClick}>
+    <button type="button" className={off ? 'tile off' : alert ? 'tile alert' : 'tile'} disabled={off} onClick={onClick}>
+      {alert && <span className="tile-badge">{badge}</span>}
+      <span className="tile-ico">
+        <Icon name={icon} size={30} />
+      </span>
       <span className="tile-label">{label}</span>
-      <span className="tile-note">{note}</span>
+      {off ? (
+        <span className="tile-note">
+          <Icon name="lock" size={18} />
+          ยังไม่เปิดใช้
+        </span>
+      ) : (
+        <span className="tile-note">{note}</span>
+      )}
     </button>
   )
 }

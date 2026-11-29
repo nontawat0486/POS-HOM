@@ -14,8 +14,9 @@ export default defineConfig({
         lang: 'th',
         display: 'standalone',
         orientation: 'landscape',
-        background_color: '#f4f1ea',
-        theme_color: '#1f3a2e',
+        // Brand bg / primary (brand.md §2.2)
+        background_color: '#f3f7f6',
+        theme_color: '#1e7a8c',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }],
       },
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },
