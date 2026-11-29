@@ -18,7 +18,9 @@ supabase/
   migrations/0002_rls.sql      # RLS ตามบทบาท + Realtime (เสร็จแล้ว)
   migrations/0003_sync_guards.sql  # synced_at, deleted_at, trigger กันสถานะบิล/void, สิทธิ์ฟังก์ชัน
   migrations/0004_pin_staff.sql    # ฟังก์ชัน PIN (ตั้ง/ตรวจ/ล็อก), add_staff, reset_staff_pin
-  migrations/0005_client_lww.sql   # การแก้ทีหลังตามเวลาเครื่องชนะ + sync_conflicts + นาฬิกาเครื่อง (ยังไม่ apply)
+  migrations/0005_client_lww.sql   # การแก้ทีหลังตามเวลาเครื่องชนะ + sync_conflicts + นาฬิกาเครื่อง
+  migrations/0006_closed_bill_lock_void.sql  # ล็อกบิลที่ปิดแล้ว + voided_bills + คืนเงิน (refund)
+  migrations/0007_commands.sql     # ตาราง commands + run_command() คำสั่ง void_bill
   seed.sql                     # ข้อมูลตัวอย่าง (รันหลัง bootstrap_store)
 app/                           # PWA (โครงเสร็จในสเต็ป 2)
   scripts/db-test.mjs          # ทดสอบ migration + สิทธิ์ตามบทบาทบน PGlite
@@ -74,6 +76,6 @@ supabase db push             # apply migrations (ต้อง link โปรเ�
 ```
 
 ## เรื่องที่ยังค้าง
-- โปรเจกต์ Supabase: ใช้ `POS_System` ref `zpmxedfwaouwbdmrjtit` (ap-southeast-1) apply migration `0001` ถึง `0004` แล้ว ยังไม่ได้สร้างผู้ใช้คนแรก (สร้างร้านทำในแอปได้หลัง login ครั้งแรก) และยังไม่ได้รัน seed
+- โปรเจกต์ Supabase: ใช้ `POS_System` ref `zpmxedfwaouwbdmrjtit` (ap-southeast-1) apply migration `0001` ถึง `0007` แล้ว (0005-0007 apply 29 พ.ย. 2026) ยังไม่ได้สร้างผู้ใช้คนแรก (สร้างร้านทำในแอปได้หลัง login ครั้งแรก) และยังไม่ได้รัน seed
 - VAT: ยังไม่ทราบสถานะการจด มี `orders.vat_amount` และ `stores.vat_registered` เผื่อไว้
 - รุ่นเครื่องพิมพ์และวิธีทำ print bridge ยังไม่ได้เลือก

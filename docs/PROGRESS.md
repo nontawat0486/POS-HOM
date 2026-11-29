@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ 13 พ.ย. 2026 (migration 4 ไฟล์) **ยังไม่ได้สร้างผู้ใช้คนแรกและยังไม่ได้รัน seed** |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ 13 พ.ย. 2026 (migration 4 ไฟล์) + 0005-0007 เมื่อ 29 พ.ย. 2026 **ยังไม่ได้สร้างผู้ใช้คนแรกและยังไม่ได้รัน seed** |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เขียนเสร็จ unit test ผ่าน **ยังไม่ได้ทดสอบ flow จริงหลัง login เพราะยังไม่มีผู้ใช้** |
 | 3 | เมนู ตัวเลือก สูตร | ยังไม่เริ่ม |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | ยังไม่เริ่ม |
@@ -57,8 +57,8 @@
 - outbox ไม่รวมการแก้ซ้ำแถวเดียวกัน (ส่งทุกครั้งตามลำดับ)
 
 ## งานค้างใน schema (ทำเป็น migration ใหม่เมื่อถึงสเต็ปนั้น)
-- last-write-wins ของ `orders`/`order_lines`: เขียนแล้วใน `0005_client_lww.sql` (ทาง A + log การชนกัน) พร้อมหน้า "ตรวจข้อมูล" ทดสอบบน PGlite แล้ว **ยังไม่ apply ขึ้น Supabase จริง** ข้อมูลหลักยังใช้เวลาเซิร์ฟเวอร์เหมือนเดิม (owner แก้คนเดียว)
-- ล็อกบิลที่ปิดแล้ว + Void: `0006_closed_bill_lock_void.sql` (บิลที่ไม่ใช่ open แก้ไม่ได้ทุกช่อง รวม lines/modifiers/payments ไม่มีข้อยกเว้นครัว, Q1-Q3 ของ `docs/BILL_LIFECYCLE.md`) + `0007_commands.sql` (ตาราง `commands`, RPC `run_command`, คำสั่ง `void_bill` ทำ Void ครบใน transaction เดียว) ทดสอบบน PGlite แล้ว **ยังไม่ apply ขึ้น Supabase จริง** ต้อง apply 0005, 0006, 0007 พร้อมกันและพร้อมแอปรุ่นที่ส่ง command (แอปรุ่นเก่าส่ง Void เป็นแถว จะถูกปฏิเสธ) SQL ย้อนอยู่ใน `docs/rollback/` (ย้อน 0007 ก่อน แล้ว 0006 แล้ว 0005)
+- last-write-wins ของ `orders`/`order_lines`: เขียนแล้วใน `0005_client_lww.sql` (ทาง A + log การชนกัน) พร้อมหน้า "ตรวจข้อมูล" ทดสอบบน PGlite แล้ว apply ขึ้น Supabase จริงแล้ว 29 พ.ย. 2026 ข้อมูลหลักยังใช้เวลาเซิร์ฟเวอร์เหมือนเดิม (owner แก้คนเดียว)
+- ล็อกบิลที่ปิดแล้ว + Void: `0006_closed_bill_lock_void.sql` (บิลที่ไม่ใช่ open แก้ไม่ได้ทุกช่อง รวม lines/modifiers/payments ไม่มีข้อยกเว้นครัว, Q1-Q3 ของ `docs/BILL_LIFECYCLE.md`) + `0007_commands.sql` (ตาราง `commands`, RPC `run_command`, คำสั่ง `void_bill` ทำ Void ครบใน transaction เดียว) ทดสอบบน PGlite แล้ว apply 0005, 0006, 0007 ขึ้น Supabase จริงแล้ว 29 พ.ย. 2026 (ตอนนั้นยังไม่มีผู้ใช้และไม่มีข้อมูล) แอปต้องเป็นรุ่นที่ส่ง command (แอปรุ่นเก่าส่ง Void เป็นแถว จะถูกปฏิเสธ) SQL ย้อนอยู่ใน `docs/rollback/` (ย้อน 0007 ก่อน แล้ว 0006 แล้ว 0005)
 
 ## งานสเต็ป 4 ตาม `docs/BILL_LIFECYCLE.md` (ตกลงแล้ว 29 พ.ย. 2026)
 - command `pay_bill` (5.5, ก8, Q8, Q9): คำนวณ `total` ใหม่จากรายการ เทียบ `expected_total` ทำแทนการเขียน payments + orders(paid) ทางแถว ตอนนี้ยังรับเงินและปิดบิลทางแถวได้ (C/O, บิลต้อง open)
