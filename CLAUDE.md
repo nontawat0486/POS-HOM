@@ -18,6 +18,7 @@ supabase/
   migrations/0002_rls.sql      # RLS ตามบทบาท + Realtime (เสร็จแล้ว)
   migrations/0003_sync_guards.sql  # synced_at, deleted_at, trigger กันสถานะบิล/void, สิทธิ์ฟังก์ชัน
   migrations/0004_pin_staff.sql    # ฟังก์ชัน PIN (ตั้ง/ตรวจ/ล็อก), add_staff, reset_staff_pin
+  migrations/0005_client_lww.sql   # การแก้ทีหลังตามเวลาเครื่องชนะ + sync_conflicts + นาฬิกาเครื่อง (ยังไม่ apply)
   seed.sql                     # ข้อมูลตัวอย่าง (รันหลัง bootstrap_store)
 app/                           # PWA (โครงเสร็จในสเต็ป 2)
   scripts/db-test.mjs          # ทดสอบ migration + สิทธิ์ตามบทบาทบน PGlite

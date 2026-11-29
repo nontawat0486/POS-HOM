@@ -61,20 +61,46 @@ print-bridge (ในร้าน) → เครื่องพิมพ์ LAN 8
 - แท็บเล็ตแต่ละเครื่องเลือกว่าเป็น device ไหนครั้งเดียว เก็บใน `meta` คีย์ `device` รหัสเครื่องคือ prefix เลขบิล ห้ามซ้ำกัน (ระบบกันได้แค่ตอนสร้าง ไม่ได้กันสองเครื่องเลือก device เดียวกัน)
 
 **Conflict**
-- ตาราง append-only (`stock_movements`, `payments`, `audit_log`): ไม่มี conflict
+- ตาราง append-only (`stock_movements`, `payments`, `audit_log`, `voided_bills`): ไม่มี conflict
 - ข้อมูลหลัก (เมนู สูตร ราคา): owner แก้ได้คนเดียว ใช้ last-write-wins ตาม `updated_at`
-- `orders` / `order_lines`: last-write-wins ระดับแถว สถานะเดินหน้าได้อย่างเดียว (`open` → `paid`/`cancelled`) บิลที่ `paid` แล้วห้ามถูกเขียนทับกลับเป็น `open`
+- `orders` / `order_lines`: last-write-wins ระดับแถว สถานะเดินหน้าได้อย่างเดียว (`open` → `paid`/`cancelled`, `paid` → `voided`) ใช้ได้กับบิลที่ยัง `open` เท่านั้น
+- ตั้งแต่ `0006_closed_bill_lock_void.sql` (เจ้าของกำหนด 29 พ.ย. 2026, กฎทีละช่องใน `docs/BILL_LIFECYCLE.md`): **บิลที่ไม่ใช่ `open` (paid / cancelled / voided) แก้ไม่ได้ทุกช่อง** รวม `order_lines`, `order_line_modifiers` และการรับเงินของบิลนั้น trigger อ่านแถวบิลด้วย `for share` จึงไม่หลุดตอนสองเครื่องส่งพร้อมกัน
+  - trigger `trg_*_0_lock` ทำงานก่อน `a_lww` จึงครอบกรณีแก้ทีหลังและแก้พร้อมกันด้วย แถวที่แก้บิลปิดแล้วถูก**ปฏิเสธ** (ไม่ใช่ข้าม) ไปอยู่แท็บ "ส่งไม่ผ่าน" ข้อความ `bill_locked: ...` (errcode 55000) หน้าจอแสดง "บิลนี้ชำระเงินแล้ว แก้ไม่ได้" / "บิลนี้ยกเลิกแล้ว แก้ไม่ได้" / "บิลนี้ Void แล้ว แก้ไม่ได้" ไม่ใช่ "ไม่มีสิทธิ์"
+  - ส่งแถวเดิมซ้ำ (ข้อมูลไม่ต่าง) รับและไม่ทำอะไร
+  - ไม่มีข้อยกเว้นของครัว (ก6) บนบิล open รายการที่ไม่ใช่ `new` เปลี่ยนได้แค่สถานะไปข้างหน้า (Q3) และไม่มีการลบบิล/รายการ (Q2)
+  - ทางเดียวที่แก้บิล `paid` ได้คือ **Void** ผ่าน command `void_bill` (owner/cashier, ต้องมีเหตุผล) ดูหัวข้อ Void ด้านล่าง
+  - SQL ย้อน: `docs/rollback/0007_commands.down.sql` ก่อน แล้ว `0006_closed_bill_lock_void.down.sql` แล้ว 0005 ไม่ยอมรันถ้ามีคำสั่ง บิล voided หรือแถวคืนเงิน
+- ตั้งแต่ `0005_client_lww.sql` (เจ้าของเลือกทาง A + log, 29 พ.ย. 2026): **การแก้ทีหลังตามเวลาเครื่องชนะ** ไม่ใช่แถวที่ถึงเซิร์ฟเวอร์ทีหลัง
+  - ทุกการเขียน `orders`/`order_lines` ผ่าน `saveRows` ใส่ `updated_at` (เวลาเครื่อง และใหม่กว่าเวอร์ชันที่เครื่องเห็นเสมอ), `base_updated_at`, `updated_by`, `updated_device_id`, `changed_cols` (`stampLww` ใน `db/repo.ts`)
+  - trigger `lww_client_time` เชื่อเวลาเครื่อง แต่ตัดไม่ให้ล้ำเกิน 2 นาที แถวที่เก่ากว่าถูกข้าม (ถือว่าส่งสำเร็จ) ยกเว้นสถานะที่เดินหน้า (ชำระเงิน/ส่งครัวตอนออฟไลน์ไม่หาย) guard เดิมยังตรวจสิทธิ์ทุกครั้ง
+  - การแก้ที่ใหม่กว่าแต่ทำโดยไม่เห็นเวอร์ชันล่าสุด (แก้พร้อมกัน) บนบิลที่ยัง `open`: `discount_total` และ `status` ที่เครื่องนั้นไม่ได้เปลี่ยน คงค่าบนเซิร์ฟเวอร์ (เจ้าของเลือกทาง A ข้อ 6) และสถานะไม่ถอยหลังเด็ดขาด (`closed_at`/`sent_at` ตามสถานะ) ช่องอื่นรวม `total` มาจากแถวที่ใหม่กว่า และถ้าทับค่าที่อีกเครื่องเปลี่ยนไว้ จะลง log (`total` ไม่อยู่ในรายการยกเว้นแล้ว)
+  - แถวย้ายร้านไม่ได้ (`store_id` เปลี่ยน = ปฏิเสธ) เพื่อไม่ให้ log ไปลงร้านอื่น
+  - pull ของตาราง lww ไม่เลื่อน cursor ผ่านแถวที่ข้ามไว้เพราะยังมีรายการค้างใน outbox รอบถัดไปจึงได้แถวที่เซิร์ฟเวอร์เก็บไว้ (กรณีเซิร์ฟเวอร์ข้ามการแก้ของเครื่องนี้)
+  - SQL ย้อน 0005: `docs/rollback/0005_client_lww.down.sql` (รันมือ ไม่ใช่ migration ทดสอบใน `db-test.mjs`)
+  - ทุกครั้งที่การแก้ของใครถูกแทนที่ (แถวเก่าถูกข้าม หรือแถวใหม่ทับการแก้ที่เครื่องนั้นยังไม่เห็น) บันทึกลง `sync_conflicts` เฉพาะคอลัมน์ใน `changed_cols` ที่ต่างกัน ซ้ำกันนับครั้งเดียว (unique key) owner เท่านั้นที่อ่านและทำเครื่องหมายตรวจได้ ห้าม insert/delete จาก client
+  - นาฬิกาเครื่อง: ทุกรอบซิงก์เรียก `report_device_clock` เก็บส่วนต่างกับเวลาเซิร์ฟเวอร์ใน `device_clocks` แล้วคัดลอกลง log ตอนพบ หน้า "ตรวจข้อมูล" เตือนเมื่อต่างเกิน 5 นาที
+  - หน้าจอ: owner เห็นป้าย 🔔 รอตรวจ และหน้า "ตรวจข้อมูล" (`features/review/`) ตามดีไซน์ `Shared/design/pos/2026-11-29-sync-conflicts/`
 - ยอดรวมบิลคำนวณจาก lines เสมอ ไม่เชื่อค่าที่ซิงก์มา
-- trigger ฝั่ง DB บังคับ (`0003_sync_guards.sql`): บิลที่ `paid`/`cancelled` เปลี่ยนสถานะไม่ได้, ปิดบิล/ยกเลิก/แก้ส่วนลดต้องเป็น owner หรือ cashier, line ที่ส่งครัวแล้วกลับเป็น `new` ไม่ได้, line ที่ `voided` แล้วคืนไม่ได้, void line ที่ส่งครัวแล้วต้องเป็น owner หรือ cashier (line ที่ยัง `new` ใครก็ยกเลิกได้)
+- trigger ฝั่ง DB บังคับ (`0003_sync_guards.sql`, แก้ใน 0006): บิลที่ `paid`/`cancelled` เปลี่ยนสถานะไม่ได้ ยกเว้น `paid` → `voided`, ปิดบิล/ยกเลิก/แก้ส่วนลดต้องเป็น owner หรือ cashier, line ที่ส่งครัวแล้วกลับเป็น `new` ไม่ได้, line ที่ `voided` แล้วคืนไม่ได้, void line ที่ส่งครัวแล้วต้องเป็น owner หรือ cashier (line ที่ยัง `new` ใครก็ยกเลิกได้)
 - แถวที่ trigger ปฏิเสธจะเข้าสถานะ `failed` ใน outbox ตามกฎขาขึ้น
+
+## Void บิลที่ชำระแล้ว (0006 + 0007 command)
+- ใครทำได้: owner และ cashier เท่านั้น ต้องมีเหตุผล
+- เขียนผ่าน `voidBill(orderId, reason, promptpayRefund)` ใน `core.ts` → `voidPaidBill` → `queueCommand` (`db/repo.ts`) โดย `buildVoidCommand` (`lib/voidBill.ts`) สร้างคำสั่งเดียว `op: 'command'` ใน outbox
+- sync engine ส่งด้วย `Remote.runCommand` → RPC `run_command` เซิร์ฟเวอร์ทำครบใน transaction เดียว: `audit_log`, `orders` เป็น `voided` (แตะแค่ status), คืนเงินทุกแถวที่เซิร์ฟเวอร์มี (รวมแถวที่เครื่องไม่เห็น), สำเนาใน `voided_bills`, แถว `commands` ไว้ตอบคำสั่งที่ส่งซ้ำ รายละเอียดทีละขั้นใน `docs/BILL_LIFECYCLE.md` หัวข้อ 5
+- ทางแถวทำขั้นเหล่านี้ไม่ได้ trigger ยอมเฉพาะใน command (`in_command()`)
+- บนเครื่อง: บิลเป็น `voided` และมีแถวคืนเงินทันที (ยอดเงินสดของกะถูกแม้ออฟไลน์) pull ไม่ทับจนกว่าจะส่ง ถ้าถูกปฏิเสธหรือถูกพัก ผลบนเครื่องถูกถอด (`undoCommand`)
+- เงิน: `payments` ยัง append-only ห้ามแก้แถวเดิม ยอดสุทธิของบิล = `sum(amount)` = 0 เงินสดที่ควรมีตอนปิดกะ = เงินเปิดกะ + `sum(amount)` ของแถว `cash` ในกะ (`expectedCashSatang` ใน `lib/payments.ts`) แถวคืนเงินติดลบจึงหักจากกะที่คืนเงินจริง
+- สต็อก: ไม่คืน (อาหารทำไปแล้ว ตามกฎข้อ 5)
+- ยังไม่มีหน้าจอ: ปุ่ม Void และตรา VOID บนใบเสร็จทำในสเต็ป 4
 
 ## ตาราง (สรุป, รายละเอียดดู `supabase/migrations/0001_schema.sql`)
 - ผู้ใช้: `stores`, `profiles`, `devices`
 - เมนู: `categories`, `menu_items`, `item_variants`, `modifier_groups`, `modifiers`, `item_modifier_groups`, `promotions`
 - สูตร: `recipes`, `modifier_effects`
 - สต็อก: `stock_items`, `suppliers`, `purchases`, `purchase_lines`, `stocktakes`, `stocktake_lines`, `stock_movements`, view `stock_levels`
-- ขาย: `dining_tables`, `orders`, `order_lines`, `order_line_modifiers`, `payments`, `cash_shifts`
-- ควบคุม: `audit_log`, `print_jobs`
+- ขาย: `dining_tables`, `orders`, `order_lines`, `order_line_modifiers`, `payments` (มี `kind`/`refund_of` ตั้งแต่ 0006), `voided_bills` (0006), `cash_shifts`
+- ควบคุม: `audit_log`, `print_jobs`, `commands` (0007)
 - ฟังก์ชัน: `current_store_id()`, `current_user_role()`, `bootstrap_store(store_name, display_name)`
 
 ## การตัดสต็อก
