@@ -1,4 +1,5 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { type Table, type Transaction } from 'dexie'
+import { UNKNOWN, dexieKey, parentRefsOf, tableByName } from './tables'
 
 export type Row = Record<string, unknown>
 export type Role = 'owner' | 'cashier' | 'server'
@@ -25,6 +26,12 @@ export interface OutboxEntry {
   /** Epoch ms; the entry is not sent before this time */
   next_try_at: number
   last_error?: string
+  /** "table|key" of the rows this row points at, from the full local row at write time */
+  parents?: string[]
+  /** Shared by the entries of one saveRows() call with more than one row */
+  batch?: string
+  /** Set when the entry was never sent: it waits behind this refused entry (seq) */
+  blocked_by?: number
 }
 
 export interface SyncState {
@@ -87,6 +94,87 @@ export interface DeviceInfo {
   name: string | null
 }
 
+/** Version 1 of the local schema. Later versions keep these tables and only add upgrades. */
+export const STORES_V1: Record<string, string> = {
+  outbox: '++seq, status, [table+key]',
+  sync_state: 'table',
+  meta: 'key',
+  local_users: 'user_id',
+
+  stores: 'id',
+  profiles: 'user_id',
+  devices: 'id, code',
+  categories: 'id, sort_order',
+  stock_items: 'id, barcode',
+  menu_items: 'id, category_id',
+  item_variants: 'id, menu_item_id',
+  modifier_groups: 'id',
+  modifiers: 'id, group_id',
+  item_modifier_groups: '[menu_item_id+group_id], group_id',
+  promotions: 'id',
+  recipes: 'id, menu_item_id, stock_item_id',
+  modifier_effects: 'id, modifier_id',
+  suppliers: 'id',
+  purchases: 'id, purchased_on',
+  purchase_lines: 'id, purchase_id, stock_item_id',
+  stocktakes: 'id, taken_on',
+  stocktake_lines: 'id, stocktake_id',
+  stock_movements: 'id, stock_item_id, [ref_table+ref_id]',
+  dining_tables: 'id, sort_order',
+  cash_shifts: 'id, opened_at',
+  orders: 'id, status, table_id, bill_no, opened_at',
+  order_lines: 'id, order_id, status',
+  order_line_modifiers: 'id, order_line_id',
+  payments: 'id, order_id',
+  print_jobs: 'id, order_id, status',
+  audit_log: 'id, created_at',
+}
+
+/**
+ * Outbox entries queued before `parents` existed get it rebuilt as it was when each entry was
+ * written. A status-only patch has no order_id, so for each reference column the value is the
+ * last one set by this or an earlier queued entry of the same row. Failing that it is the local
+ * row's value (pull never overwrites a row with queued entries), unless a later entry of the
+ * same row changed that column (the row was moved): the old value is then gone, and the
+ * reference is marked UNKNOWN ("orders|*") so the push holds the entry behind any earlier
+ * failure in that table instead of guessing.
+ */
+export async function backfillParents(tx: Transaction): Promise<void> {
+  const outbox = tx.table('outbox')
+  const byRow = new Map<string, (OutboxEntry & { seq: number })[]>()
+  // toArray is in seq order, so each group is too
+  for (const e of (await outbox.toArray()) as OutboxEntry[]) {
+    if (e.seq === undefined) continue
+    const k = `${e.table}|${e.key}`
+    byRow.set(k, [...(byRow.get(k) ?? []), { ...e, seq: e.seq }])
+  }
+
+  for (const group of byRow.values()) {
+    const first = group[0]
+    if (!first) continue
+    let t
+    try {
+      t = tableByName(first.table)
+    } catch {
+      continue // unknown table: leave it to the payload fallback rather than block the upgrade
+    }
+    const local = (await tx.table(t.name).get(dexieKey(t, first.row))) as Row | undefined
+    for (let i = 0; i < group.length; i++) {
+      const e = group[i] as OutboxEntry & { seq: number }
+      if (e.parents) continue
+      const valueAt = (column: string): unknown => {
+        for (let j = i; j >= 0; j--) {
+          const row = (group[j] as OutboxEntry).row
+          if (column in row) return row[column]
+        }
+        if (group.slice(i + 1).some((later) => column in later.row)) return UNKNOWN
+        return local?.[column]
+      }
+      await outbox.update(e.seq, { parents: parentRefsOf(t, valueAt) })
+    }
+  }
+}
+
 export class PosDB extends Dexie {
   // Local-only tables
   outbox!: Table<OutboxEntry, number>
@@ -100,39 +188,8 @@ export class PosDB extends Dexie {
 
   constructor(name = 'pos') {
     super(name)
-    this.version(1).stores({
-      outbox: '++seq, status, [table+key]',
-      sync_state: 'table',
-      meta: 'key',
-      local_users: 'user_id',
-
-      stores: 'id',
-      profiles: 'user_id',
-      devices: 'id, code',
-      categories: 'id, sort_order',
-      stock_items: 'id, barcode',
-      menu_items: 'id, category_id',
-      item_variants: 'id, menu_item_id',
-      modifier_groups: 'id',
-      modifiers: 'id, group_id',
-      item_modifier_groups: '[menu_item_id+group_id], group_id',
-      promotions: 'id',
-      recipes: 'id, menu_item_id, stock_item_id',
-      modifier_effects: 'id, modifier_id',
-      suppliers: 'id',
-      purchases: 'id, purchased_on',
-      purchase_lines: 'id, purchase_id, stock_item_id',
-      stocktakes: 'id, taken_on',
-      stocktake_lines: 'id, stocktake_id',
-      stock_movements: 'id, stock_item_id, [ref_table+ref_id]',
-      dining_tables: 'id, sort_order',
-      cash_shifts: 'id, opened_at',
-      orders: 'id, status, table_id, bill_no, opened_at',
-      order_lines: 'id, order_id, status',
-      order_line_modifiers: 'id, order_line_id',
-      payments: 'id, order_id',
-      print_jobs: 'id, order_id, status',
-      audit_log: 'id, created_at',
-    })
+    this.version(1).stores(STORES_V1)
+    // v2: same tables; outbox entries get `parents`
+    this.version(2).stores(STORES_V1).upgrade(backfillParents)
   }
 }

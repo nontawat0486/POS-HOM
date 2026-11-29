@@ -9,9 +9,19 @@ export interface SyncTable {
   columns?: string
   /** How client writes reach the server; defaults to insert for append-only tables, else upsert */
   writeOp?: OutboxOp
+  /**
+   * Columns that point at another synced row (foreign keys, plus ref_table/ref_id pairs).
+   * The push holds a row whose parent the server refused. store_id and auth.users are left out.
+   */
+  refs?: Ref[]
 }
 
+/** `column` holds the id of a row in `table`, or in the table named by the row's `tableColumn` */
+export type Ref = { column: string; table: string } | { column: string; tableColumn: string }
+
 const id = ['id']
+const ref = (column: string, table: string): Ref => ({ column, table })
+const polyRef: Ref = { column: 'ref_id', tableColumn: 'ref_table' }
 
 /** Every server table the client mirrors. Must match supabase/migrations. */
 export const SYNC_TABLES: SyncTable[] = [
@@ -27,28 +37,48 @@ export const SYNC_TABLES: SyncTable[] = [
   { name: 'devices', pk: id },
   { name: 'categories', pk: id },
   { name: 'stock_items', pk: id },
-  { name: 'menu_items', pk: id },
-  { name: 'item_variants', pk: id },
+  {
+    name: 'menu_items',
+    pk: id,
+    refs: [ref('category_id', 'categories'), ref('retail_stock_item_id', 'stock_items')],
+  },
+  { name: 'item_variants', pk: id, refs: [ref('menu_item_id', 'menu_items')] },
   { name: 'modifier_groups', pk: id },
-  { name: 'modifiers', pk: id },
-  { name: 'item_modifier_groups', pk: ['menu_item_id', 'group_id'] },
+  { name: 'modifiers', pk: id, refs: [ref('group_id', 'modifier_groups')] },
+  {
+    name: 'item_modifier_groups',
+    pk: ['menu_item_id', 'group_id'],
+    refs: [ref('menu_item_id', 'menu_items'), ref('group_id', 'modifier_groups')],
+  },
   { name: 'promotions', pk: id },
-  { name: 'recipes', pk: id },
-  { name: 'modifier_effects', pk: id },
+  {
+    name: 'recipes',
+    pk: id,
+    refs: [ref('menu_item_id', 'menu_items'), ref('variant_id', 'item_variants'), ref('stock_item_id', 'stock_items')],
+  },
+  { name: 'modifier_effects', pk: id, refs: [ref('modifier_id', 'modifiers'), ref('stock_item_id', 'stock_items')] },
   { name: 'suppliers', pk: id },
-  { name: 'purchases', pk: id },
-  { name: 'purchase_lines', pk: id },
+  { name: 'purchases', pk: id, refs: [ref('supplier_id', 'suppliers')] },
+  { name: 'purchase_lines', pk: id, refs: [ref('purchase_id', 'purchases'), ref('stock_item_id', 'stock_items')] },
   { name: 'stocktakes', pk: id },
-  { name: 'stocktake_lines', pk: id },
-  { name: 'stock_movements', pk: id, appendOnly: true },
+  { name: 'stocktake_lines', pk: id, refs: [ref('stocktake_id', 'stocktakes'), ref('stock_item_id', 'stock_items')] },
+  { name: 'stock_movements', pk: id, appendOnly: true, refs: [ref('stock_item_id', 'stock_items'), polyRef] },
   { name: 'dining_tables', pk: id },
   { name: 'cash_shifts', pk: id },
-  { name: 'orders', pk: id },
-  { name: 'order_lines', pk: id },
-  { name: 'order_line_modifiers', pk: id },
-  { name: 'payments', pk: id, appendOnly: true },
-  { name: 'print_jobs', pk: id },
-  { name: 'audit_log', pk: id, appendOnly: true },
+  {
+    name: 'orders',
+    pk: id,
+    refs: [ref('device_id', 'devices'), ref('table_id', 'dining_tables'), ref('shift_id', 'cash_shifts')],
+  },
+  {
+    name: 'order_lines',
+    pk: id,
+    refs: [ref('order_id', 'orders'), ref('menu_item_id', 'menu_items'), ref('variant_id', 'item_variants')],
+  },
+  { name: 'order_line_modifiers', pk: id, refs: [ref('order_line_id', 'order_lines'), ref('modifier_id', 'modifiers')] },
+  { name: 'payments', pk: id, appendOnly: true, refs: [ref('order_id', 'orders')] },
+  { name: 'print_jobs', pk: id, refs: [ref('order_id', 'orders')] },
+  { name: 'audit_log', pk: id, appendOnly: true, refs: [polyRef] },
 ]
 
 const byName = new Map(SYNC_TABLES.map((t) => [t.name, t]))
@@ -71,6 +101,39 @@ export function rowKey(t: SyncTable, row: Row): string {
       return String(v)
     })
     .join('|')
+}
+
+/** "table|key" of a row, the form used to match a row against the rows it points at */
+export function rowRef(table: string, key: string): string {
+  return `${table}|${key}`
+}
+
+/** "table|key" of every synced row this row points at (only references that are set) */
+export function parentRefs(t: SyncTable, row: Row): string[] {
+  return parentRefsOf(t, (column) => row[column])
+}
+
+/** Stands for a table or key that cannot be known; "orders|*" matches every orders row */
+export const ANY = '*'
+/** Returned by a column reader when the value at write time cannot be known */
+export const UNKNOWN: unique symbol = Symbol('unknown')
+
+/**
+ * Like parentRefs, reading columns through `get`. An UNKNOWN id becomes "table|*", an UNKNOWN
+ * target table "*|*", so the push holds the row behind any earlier failure that could be its parent.
+ */
+export function parentRefsOf(t: SyncTable, get: (column: string) => unknown): string[] {
+  const out: string[] = []
+  for (const r of t.refs ?? []) {
+    const v = get(r.column)
+    if (v === undefined || v === null || v === '') continue
+    const target = 'table' in r ? r.table : get(r.tableColumn)
+    const table = target === UNKNOWN ? ANY : typeof target === 'string' && target ? target : null
+    if (table === null) continue
+    // An unknown table makes the id meaningless on its own
+    out.push(rowRef(table, v === UNKNOWN || table === ANY ? ANY : String(v)))
+  }
+  return [...new Set(out)]
 }
 
 /** Key in the shape Dexie expects: a scalar, or an array for a compound key */

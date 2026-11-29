@@ -33,7 +33,7 @@ docs/
 ```
 
 ## กฎที่ห้ามละเมิด
-1. **Offline-first:** UI อ่านเขียน Dexie เท่านั้น ห้ามเรียก Supabase ตรงจาก component การเขียนทุกครั้งต้องผ่าน `write()`/`softDelete()` ใน `core.ts` (ลง outbox ใน transaction เดียวกัน) แล้วให้ sync engine ส่ง ข้อยกเว้นเดียวคืองานบัญชีที่ต้องออนไลน์ใน `features/auth/authService.ts` (login, สร้างร้าน, PIN, เพิ่มพนักงาน)
+1. **Offline-first:** UI อ่านเขียน Dexie เท่านั้น ห้ามเรียก Supabase ตรงจาก component การเขียนทุกครั้งต้องผ่าน `write()`/`writeBatch()`/`softDelete()` ใน `core.ts` (ลง outbox ใน transaction เดียวกัน) แล้วให้ sync engine ส่ง ข้อยกเว้นเดียวคืองานบัญชีที่ต้องออนไลน์ใน `features/auth/authService.ts` (login, สร้างร้าน, PIN, เพิ่มพนักงาน)
 2. **ID สร้างที่เครื่อง:** ใช้ UUIDv7 ทุกตาราง ห้ามพึ่ง id จากเซิร์ฟเวอร์
 3. **Append-only:** `stock_movements`, `payments`, `audit_log` ห้าม update/delete การแก้ไขคือเพิ่มรายการกลับยอด
 4. **สต็อก = ผลรวม `stock_movements`:** ห้ามเก็บยอดคงเหลือเป็นคอลัมน์ที่ถูกเขียนทับ

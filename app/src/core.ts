@@ -1,5 +1,5 @@
 // App-wide singletons: the local database, the sync engine and the active user.
-import { softDelete as softDeleteRow, saveRow } from './db/repo'
+import { softDelete as softDeleteRow, saveRow, saveRows, type BatchItem } from './db/repo'
 import { PosDB, type OutboxOp, type Row } from './db/schema'
 import { createSupabaseRemote } from './db/supabaseRemote'
 import { SyncEngine } from './db/syncEngine'
@@ -40,6 +40,16 @@ export const engine = new SyncEngine(db, remote, {
 export async function write(table: string, row: Row, op?: OutboxOp): Promise<void> {
   if (!activeUserId) throw new Error('no active user')
   await saveRow(db, { actorId: activeUserId }, table, row, op)
+  engine.kick()
+}
+
+/**
+ * Save several rows as the active user: all of them or none (one Dexie transaction).
+ * Outbox order follows `items`, so list a parent row before the rows that need it.
+ */
+export async function writeBatch(items: BatchItem[]): Promise<void> {
+  if (!activeUserId) throw new Error('no active user')
+  await saveRows(db, { actorId: activeUserId }, items)
   engine.kick()
 }
 
