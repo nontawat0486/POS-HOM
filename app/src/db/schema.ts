@@ -8,8 +8,17 @@ export type Role = 'owner' | 'cashier' | 'server'
  * upsert: insert or overwrite by primary key (most tables)
  * insert: insert, ignore if the id already exists (append-only tables; safe to resend)
  * update: patch an existing row by primary key (tables the client may not insert into)
+ * command: one server command (0007 run_command); `row` is the command, the server does every step
  */
-export type OutboxOp = 'upsert' | 'insert' | 'update'
+export type OutboxOp = 'upsert' | 'insert' | 'update' | 'command'
+
+/** Rows a queued command changed on this tablet before it was sent (BILL_LIFECYCLE 5.3) */
+export interface CommandUndo {
+  /** Rows as they were before the command: put back if the command does not go through */
+  put: { table: string; row: Row }[]
+  /** Rows the command added on this tablet: removed if it does not go through */
+  del: { table: string; key: string }[]
+}
 
 export interface OutboxEntry {
   seq?: number
@@ -32,6 +41,13 @@ export interface OutboxEntry {
   batch?: string
   /** Set when the entry was never sent: it waits behind this refused entry (seq) */
   blocked_by?: number
+  /**
+   * Command only: "table|key" of the rows it changed on this tablet. Pull does not overwrite
+   * them while the command waits to be sent, as for a row with its own queued change.
+   */
+  touches?: string[]
+  /** Command only: how to take its changes back off this tablet; cleared once done */
+  undo?: CommandUndo
 }
 
 export interface SyncState {
@@ -84,6 +100,34 @@ export interface Store {
   promptpay_kind: 'phone' | 'national_id' | 'ewallet' | null
   vat_registered: boolean
   created_at: string
+  synced_at?: string
+}
+
+/**
+ * One overwritten edit of a bill or order line (0005). Written by the server; the owner marks
+ * it reviewed, or "reverted" after choosing the replaced value.
+ */
+export interface SyncConflict {
+  id: string
+  store_id: string
+  table_name: 'orders' | 'order_lines'
+  row_id: string
+  order_id: string
+  column_name: string
+  winner_value: unknown
+  loser_value: unknown
+  winner_updated_at: string | null
+  loser_updated_at: string | null
+  winner_by: string | null
+  loser_by: string | null
+  winner_device_id: string | null
+  loser_device_id: string | null
+  winner_clock_skew_ms: number | null
+  loser_clock_skew_ms: number | null
+  detected_at: string
+  status: 'open' | 'reviewed' | 'reverted'
+  reviewed_by: string | null
+  reviewed_at: string | null
   synced_at?: string
 }
 
@@ -185,11 +229,23 @@ export class PosDB extends Dexie {
   stores!: Table<Store, string>
   profiles!: Table<Profile, string>
   devices!: Table<Device, string>
+  sync_conflicts!: Table<SyncConflict, string>
 
   constructor(name = 'pos') {
     super(name)
     this.version(1).stores(STORES_V1)
     // v2: same tables; outbox entries get `parents`
     this.version(2).stores(STORES_V1).upgrade(backfillParents)
+    // v3: mirror of sync_conflicts (0005)
+    this.version(3).stores({ ...STORES_V1, sync_conflicts: 'id, status, order_id' })
+    // v4: mirror of voided_bills (0006)
+    this.version(4).stores({ ...STORES_V1, sync_conflicts: 'id, status, order_id', voided_bills: 'id, order_id' })
+    // v5: commands queued on this tablet (0007); never pulled
+    this.version(5).stores({
+      ...STORES_V1,
+      sync_conflicts: 'id, status, order_id',
+      voided_bills: 'id, order_id',
+      commands: 'id, order_id',
+    })
   }
 }

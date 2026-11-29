@@ -1,5 +1,5 @@
 import type { Remote, RemoteError } from './remote'
-import type { OutboxEntry, PosDB } from './schema'
+import type { OutboxEntry, PosDB, Row } from './schema'
 import { ANY, parentRefs, rowRef, tableByName } from './tables'
 
 const BASE_BACKOFF_MS = 2_000
@@ -52,7 +52,7 @@ async function blockerOf(db: PosDB, head: OutboxEntry & { seq: number }): Promis
   }
 
   // Entries written before `parents` existed (and not upgraded) fall back to the payload
-  const parents = head.parents ?? parentRefs(tableByName(head.table), head.row)
+  const parents = head.parents ?? (head.op === 'command' ? [] : parentRefs(tableByName(head.table), head.row))
   for (const ref of [rowRef(head.table, head.key), ...parents]) {
     const [table, key] = splitRowRef(ref)
     const hit =
@@ -74,6 +74,58 @@ async function blockerOf(db: PosDB, head: OutboxEntry & { seq: number }): Promis
     if (prev?.batch === head.batch && isEarlierFailure(prev)) return rootOf(prev)
   }
   return undefined
+}
+
+/**
+ * A command the server refused (or that is held behind a refused entry) changed nothing there,
+ * so its changes on this tablet are taken back: the rows it changed get their old copy, the rows
+ * it added are removed, and the next pull brings the server's rows (BILL_LIFECYCLE 5.4).
+ * Runs once per entry (undo is cleared in the same transaction). Not a command: nothing to do.
+ */
+export async function undoCommand(db: PosDB, seq: number): Promise<void> {
+  const peek = await db.outbox.get(seq)
+  if (peek?.op !== 'command' || !peek.undo) return
+  const tables = [...new Set([...peek.undo.put.map((p) => p.table), ...peek.undo.del.map((d) => d.table)])]
+  await db.transaction('rw', [db.outbox, ...tables.map((t) => db.table(t))], async () => {
+    const e = await db.outbox.get(seq)
+    if (e?.op !== 'command' || !e.undo) return
+    for (const d of e.undo.del) {
+      const t = tableByName(d.table)
+      await db.table(d.table).delete(t.pk.length === 1 ? d.key : d.key.split('|'))
+    }
+    for (const p of e.undo.put) await db.table(p.table).put(p.row)
+    await db.outbox.update(seq, { undo: undefined })
+  })
+}
+
+/**
+ * Ids of the rows a command created on the server, by table, from what run_command returned.
+ * Undefined for a table means the result does not say (an older result): keep those rows.
+ */
+function createdByServer(result: Row | null | undefined): Record<string, Set<string>> {
+  const out: Record<string, Set<string>> = {}
+  if (result && Array.isArray(result.refund_ids)) out.payments = new Set(result.refund_ids.map(String))
+  return out
+}
+
+/**
+ * A command the server ran: its outbox entry goes, and so do the rows this tablet added for it
+ * (undo.del) that the server did not create. Q7: a second void_bill of the same bill succeeds
+ * without a refund (refund_ids []), so this tablet's own refunds would never be replaced by a pull
+ * and would count the refund twice. The server's rows arrive with the next pull.
+ */
+export async function settleCommand(db: PosDB, seq: number, result: Row | null | undefined): Promise<void> {
+  const peek = await db.outbox.get(seq)
+  const created = createdByServer(result)
+  const drop = (peek?.undo?.del ?? []).filter((d) => created[d.table] !== undefined && !created[d.table]!.has(d.key))
+  const tables = [...new Set(drop.map((d) => d.table))]
+  await db.transaction('rw', [db.outbox, ...tables.map((t) => db.table(t))], async () => {
+    for (const d of drop) {
+      const t = tableByName(d.table)
+      await db.table(d.table).delete(t.pk.length === 1 ? d.key : d.key.split('|'))
+    }
+    await db.outbox.delete(seq)
+  })
 }
 
 function splitRowRef(ref: string): [string, string] {
@@ -100,10 +152,12 @@ export async function pushOutbox(db: PosDB, remote: Remote, now: number = Date.n
       const root = await blockerOf(db, { ...head, seq: head.seq })
       if (root === undefined) return { ...head, seq: head.seq }
       await db.outbox.update(head.seq, { status: 'failed', blocked_by: root, last_error: HELD_MESSAGE })
-      return 'held' as const
+      return head.seq
     })
     if (next === null) return { sent, failed }
-    if (next === 'held') {
+    if (typeof next === 'number') {
+      // A held command will not run now: its changes come off this tablet (BILL_LIFECYCLE 5.4)
+      await undoCommand(db, next)
       failed++
       continue
     }
@@ -113,18 +167,23 @@ export async function pushOutbox(db: PosDB, remote: Remote, now: number = Date.n
 
     let res
     try {
-      res = await remote.write(head.actor_id, tableByName(head.table), head.op, head.row)
+      res =
+        head.op === 'command'
+          ? await remote.runCommand(head.actor_id, head.row)
+          : await remote.write(head.actor_id, tableByName(head.table), head.op, head.row)
     } catch (e) {
       res = { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) } as const
     }
 
     if (res.ok) {
-      await db.outbox.delete(head.seq)
+      if (head.op === 'command') await settleCommand(db, head.seq, 'result' in res ? (res.result as Row | null | undefined) : undefined)
+      else await db.outbox.delete(head.seq)
       sent++
       continue
     }
     if (res.kind === 'rejected') {
       await db.outbox.update(head.seq, { status: 'failed', last_error: res.message })
+      await undoCommand(db, head.seq)
       failed++
       continue
     }

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { FetchResult, Remote, RemoteError, WriteResult } from './remote'
+import type { CommandResult, FetchResult, Remote, RemoteError, WriteResult } from './remote'
 import type { Row } from './schema'
 import type { SyncTable } from './tables'
 
@@ -72,6 +72,32 @@ export function createSupabaseRemote(opts: SupabaseRemoteOptions): Remote {
           .from(t.name)
           .upsert(body, { onConflict, ignoreDuplicates: op === 'insert' })
         return error ? classifyError(error, status) : { ok: true }
+      } catch (e) {
+        return { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) }
+      }
+    },
+
+    async reportClock(deviceId, clientNow): Promise<WriteResult> {
+      try {
+        const client = await ready(opts.pullUserId())
+        if ('ok' in client) return client
+        const { error, status } = await client.rpc('report_device_clock', {
+          p_device_id: deviceId,
+          p_client_now: clientNow,
+        })
+        return error ? classifyError(error, status) : { ok: true }
+      } catch (e) {
+        return { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) }
+      }
+    },
+
+    async runCommand(actorId, cmd): Promise<CommandResult> {
+      try {
+        const client = await ready(actorId)
+        if ('ok' in client) return client
+        const { data, error, status } = await client.rpc('run_command', { p_cmd: cmd })
+        if (error) return classifyError(error, status)
+        return { ok: true, result: data && typeof data === 'object' ? (data as Row) : null }
       } catch (e) {
         return { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) }
       }

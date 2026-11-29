@@ -75,6 +75,41 @@ describe('pullTable', () => {
     expect(await db.table('categories').get('c2')).toBeTruthy()
   })
 
+  it('on an lww table, reads a held-back row again after the queued change is sent', async () => {
+    // 0005: the server may skip the queued change because another tablet's edit is newer. The
+    // tablet must still get that newer row, or it would keep showing its own losing value.
+    const orders = tableByName('orders')
+    const db = freshDb()
+    const remote = new FakeRemote()
+    remote.seed(orders, [{ id: 'o1', customer_name: 'เก่า', synced_at: at(10) }])
+    await pullTable(db, remote, orders)
+    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', customer_name: 'ของเครื่องนี้' })
+
+    remote.seed(orders, [
+      { id: 'o1', customer_name: 'จากเครื่องอื่น', synced_at: at(20) },
+      { id: 'o2', customer_name: 'บิลอื่น', synced_at: at(30) },
+    ])
+    await pullTable(db, remote, orders)
+    expect((await db.table('orders').get('o1'))?.customer_name).toBe('ของเครื่องนี้')
+    expect(await db.table('orders').get('o2')).toBeTruthy()
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(20))
+
+    // The push went out and the server skipped it: the row on the server did not change
+    await db.outbox.clear()
+    await pullTable(db, remote, orders)
+    expect((await db.table('orders').get('o1'))?.customer_name).toBe('จากเครื่องอื่น')
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(30))
+  })
+
+  it('on other tables, moves the cursor past a held-back row', async () => {
+    const db = freshDb()
+    const remote = new FakeRemote()
+    await saveRow(db, { actorId: 'u1' }, 'categories', { id: 'c1', name: 'แก้ในเครื่อง' })
+    remote.seed(categories, [{ id: 'c1', name: 'server', synced_at: at(20) }])
+    await pullTable(db, remote, categories)
+    expect((await db.sync_state.get('categories'))?.cursor).toBe(at(20))
+  })
+
   it('brings in soft-deleted rows so the UI can hide them', async () => {
     const db = freshDb()
     const remote = new FakeRemote()
@@ -105,11 +140,12 @@ describe('pullTable', () => {
 })
 
 describe('pullAll', () => {
-  it('visits every sync table and has a Dexie store for each', async () => {
+  it('visits every sync table except commands, and has a Dexie store for each', async () => {
     const db = freshDb()
     const remote = new FakeRemote()
     expect(await pullAll(db, remote)).toEqual({ ok: true, rows: 0 })
-    expect(remote.fetches.map((f) => f.table)).toEqual(SYNC_TABLES.map((t) => t.name))
+    expect(remote.fetches.map((f) => f.table)).toEqual(SYNC_TABLES.filter((t) => t.pull !== false).map((t) => t.name))
+    expect(remote.fetches.some((f) => f.table === 'commands')).toBe(false)
     for (const t of SYNC_TABLES) expect(() => db.table(t.name)).not.toThrow()
   })
 

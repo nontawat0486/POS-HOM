@@ -1,7 +1,18 @@
 import { pushOutbox } from './outbox'
 import { pullAll } from './pull'
 import type { Remote, RemoteError } from './remote'
-import type { PosDB } from './schema'
+import type { DeviceInfo, PosDB } from './schema'
+
+/** Send this tablet's clock to the server (needs a registered device and a logged-in user) */
+export async function reportDeviceClock(db: PosDB, remote: Remote, now: number = Date.now()): Promise<boolean> {
+  const device = (await db.meta.get('device'))?.value as DeviceInfo | undefined
+  if (!device?.id) return false
+  try {
+    return (await remote.reportClock(device.id, new Date(now).toISOString())).ok
+  } catch {
+    return false
+  }
+}
 
 export interface SyncStatus {
   running: boolean
@@ -69,6 +80,9 @@ export class SyncEngine {
     this.set({ running: true })
     let problem: SyncStatus['problem'] = null
     try {
+      // Clock report first, so a conflict found by this push compares against a fresh offset.
+      // It never blocks the sync.
+      if (this.opts.canPull()) await reportDeviceClock(this.db, this.remote)
       const pushed = await pushOutbox(this.db, this.remote)
       if (pushed.stopped && pushed.stopped.kind !== 'waiting') problem = pushed.stopped
 

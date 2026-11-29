@@ -1,11 +1,13 @@
 // App-wide singletons: the local database, the sync engine and the active user.
-import { softDelete as softDeleteRow, saveRow, saveRows, type BatchItem } from './db/repo'
+import { softDelete as softDeleteRow, saveRow, saveRows, voidPaidBill, type BatchItem } from './db/repo'
 import { PosDB, type OutboxOp, type Row } from './db/schema'
 import { createSupabaseRemote } from './db/supabaseRemote'
 import { SyncEngine } from './db/syncEngine'
 import { clientFor, isConfigured } from './features/auth/clients'
+import { previewDbName } from './dev/preview'
 
-export const db = new PosDB()
+// The dev server can open a separate sample database (src/dev/preview.ts); the app always uses "pos"
+export const db = new PosDB(previewDbName() ?? 'pos')
 
 // ----- Active user (in memory only: a reload always returns to the lock screen) -----
 let activeUserId: string | null = null
@@ -50,6 +52,13 @@ export async function write(table: string, row: Row, op?: OutboxOp): Promise<voi
 export async function writeBatch(items: BatchItem[]): Promise<void> {
   if (!activeUserId) throw new Error('no active user')
   await saveRows(db, { actorId: activeUserId }, items)
+  engine.kick()
+}
+
+/** Void a paid bill as the active user: one void_bill command (see lib/voidBill.ts) */
+export async function voidBill(orderId: string, reason: string, promptpayRefund: 'promptpay' | 'cash' = 'promptpay'): Promise<void> {
+  if (!activeUserId) throw new Error('no active user')
+  await voidPaidBill(db, { actorId: activeUserId }, orderId, reason, promptpayRefund)
   engine.kick()
 }
 

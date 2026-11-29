@@ -44,6 +44,14 @@ async function denied(name, who, q) {
   try { const r = await as(who, q); if ((r.affectedRows ?? 0) === 0 && !/^\s*select/i.test(q)) { pass++; console.log('  ok  ', name, '(0 rows)') } else { fail++; console.log('  FAIL', name, '=> was allowed') } }
   catch (e) { pass++; console.log('  ok  ', name, '=>', e.message) }
 }
+// Refused with an error whose message matches `re` (a refusal for another reason is a failure)
+async function refused(name, who, q, re) {
+  try { await as(who, q); fail++; console.log('  FAIL', name, '=> was allowed') }
+  catch (e) {
+    if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) }
+    else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
+  }
+}
 
 await ok('bootstrap_store', 'owner', `select bootstrap_store('ร้านทดสอบ', 'เจ้าของ')`)
 const s = (await db.query(`select id from stores`)).rows[0].id
@@ -141,12 +149,442 @@ await ok('owner adds staff (email case-insensitive)', 'owner', `select add_staff
 await denied('add same user twice', 'owner', `select add_staff('new@test', 'ใหม่', 'server')`)
 await eq('new staff sees own store', 'newbie', `select count(*)::int from stores`, 1)
 
+console.log('0005 last write wins by tablet time + conflict log')
+{
+  const devA = (await one(`select id from devices where code='A'`)).id
+  const devB = '30000000-0000-0000-0000-00000000000b'
+  await db.exec(`insert into devices (id, store_id, code, name) values ('${devB}','${s}','B','เครื่อง B')`)
+  const O2 = '10000000-0000-0000-0000-000000000002', O3 = '10000000-0000-0000-0000-000000000003'
+  const O4 = '10000000-0000-0000-0000-000000000004', L4 = '20000000-0000-0000-0000-000000000004'
+  const T = (m) => `'2026-01-01T10:${String(m).padStart(2, '0')}:00Z'`
+  const q = (v) => (v === undefined || v === null ? 'null' : `'${v}'`)
+  // The upsert the sync engine sends: the full row from the tablet
+  const upOrder = (id, bill, f) => `insert into orders (id, store_id, bill_no, channel, status, discount_total, customer_name, closed_at,
+      updated_at, base_updated_at, updated_device_id, changed_cols)
+    values ('${id}','${s}','${bill}','dine_in','${f.status ?? 'open'}',${f.discount ?? 0},${q(f.name)},${f.status === 'paid' ? 'now()' : 'null'},
+      ${f.at},${f.base ?? 'null'},'${f.dev}','{${(f.changed ?? []).join(',')}}')
+    on conflict (id) do update set status = excluded.status, discount_total = excluded.discount_total,
+      customer_name = excluded.customer_name, closed_at = excluded.closed_at, updated_at = excluded.updated_at,
+      base_updated_at = excluded.base_updated_at, updated_device_id = excluded.updated_device_id, changed_cols = excluded.changed_cols`
+  const upLine = (f) => `insert into order_lines (id, store_id, order_id, menu_item_id, qty, unit_price, note, status, sent_at,
+      updated_at, base_updated_at, updated_device_id, changed_cols)
+    values ('${f.id ?? L4}','${s}','${O2}','${latte}',${f.qty ?? 1},55,${q(f.note)},'${f.status ?? 'new'}',${f.status === 'sent' ? 'now()' : 'null'},
+      ${f.at},${f.base ?? 'null'},'${f.dev}','{${(f.changed ?? []).join(',')}}')
+    on conflict (id) do update set qty = excluded.qty, note = excluded.note, status = excluded.status, sent_at = excluded.sent_at,
+      updated_at = excluded.updated_at, base_updated_at = excluded.base_updated_at,
+      updated_device_id = excluded.updated_device_id, changed_cols = excluded.changed_cols`
+  const conflicts = (where) => `select count(*)::int from sync_conflicts where ${where}`
+
+  // Tablet clocks: A runs 10 minutes fast
+  await ok('server reports clock of device A', 'server', `select report_device_clock('${devA}', now() + interval '10 minutes')`)
+  await eq('skew of A is about +10 minutes', null, `select skew_ms between 590000 and 610000 from device_clocks where device_id='${devA}'`, true)
+  await denied('report clock for an unknown device', 'server', `select report_device_clock(gen_random_uuid(), now())`)
+  await denied('server reads device_clocks', 'server', `select * from device_clocks`)
+
+  // Stale edit: B changed the discount at 10:05, A's offline name change from 10:01 arrives later
+  await ok('server opens bill O2 on A', 'server', upOrder(O2, 'A-260101-0002', { at: T(0), dev: devA }))
+  await ok('cashier sets discount on B (newer)', 'cashier', upOrder(O2, 'A-260101-0002', { discount: 10, at: T(5), base: T(0), dev: devB, changed: ['discount_total'] }))
+  await ok('older edit from A is skipped, not refused', 'server', upOrder(O2, 'A-260101-0002', { name: 'ลุงชัย', at: T(1), base: T(0), dev: devA, changed: ['customer_name'] }))
+  await eq('newer row kept', null, `select coalesce(customer_name, '-') || '/' || discount_total from orders where id='${O2}'`, '-/10.00')
+  await eq('skipped edit is logged', null, conflicts(`row_id='${O2}' and column_name='customer_name' and loser_value = '"ลุงชัย"' and winner_value = 'null'`), 1)
+  await eq('logged with the clock of the losing tablet', null, `select loser_clock_skew_ms between 590000 and 610000 from sync_conflicts where row_id='${O2}' and column_name='customer_name'`, true)
+  await eq('only the changed column is logged', null, conflicts(`row_id='${O2}'`), 1)
+  await ok('same stale edit resent', 'server', upOrder(O2, 'A-260101-0002', { name: 'ลุงชัย', at: T(1), base: T(0), dev: devA, changed: ['customer_name'] }))
+  await eq('resend is one event', null, conflicts(`row_id='${O2}'`), 1)
+
+  // Newer edit from a tablet that never saw B's discount (option A): the name is applied, the
+  // discount it did not touch stays, and a server is not refused for a discount it never changed
+  await ok('server on A renames without seeing the discount from B', 'server', upOrder(O2, 'A-260101-0002', { name: 'ป้าแดง', at: T(8), base: T(0), dev: devA, changed: ['customer_name'] }))
+  await eq('newer name applied, discount kept', null, `select customer_name || '/' || discount_total from orders where id='${O2}'`, 'ป้าแดง/10.00')
+  await eq('kept discount is not logged', null, conflicts(`row_id='${O2}'`), 1)
+  // A newer edit still replaces a column the other tablet changed: that loss is logged
+  await ok('owner on B changes the discount without seeing the rename', 'owner', upOrder(O2, 'A-260101-0002', { discount: 20, at: T(9), base: T(5), dev: devB, changed: ['discount_total'] }))
+  await eq('newer discount applied, name replaced', null, `select coalesce(customer_name, '-') || '/' || discount_total from orders where id='${O2}'`, '-/20.00')
+  await eq('overwritten name is logged', null, conflicts(`row_id='${O2}' and column_name='customer_name' and winner_value = 'null' and loser_value = '"ป้าแดง"' and loser_by = '${U.server}' and winner_by = '${U.owner}'`), 1)
+  await eq('updated_by is set by the server', null, `select updated_by = '${U.owner}' from orders where id='${O2}'`, true)
+  await ok('edit from the same tablet that saw the last version', 'owner', upOrder(O2, 'A-260101-0002', { name: 'ป้าแดง 2', discount: 20, at: T(10), base: T(9), dev: devB, changed: ['customer_name'] }))
+  await eq('no conflict for a normal edit', null, conflicts(`row_id='${O2}'`), 2)
+  await ok('edit with a time far in the future', 'owner', upOrder(O2, 'A-260101-0002', { name: 'อนาคต', discount: 20, at: `now() + interval '1 day'`, base: T(10), dev: devB, changed: ['customer_name'] }))
+  await eq('future time is cut to at most now + 2 minutes', null, `select updated_at <= now() + interval '2 minutes 1 second' from orders where id='${O2}'`, true)
+
+  // Order lines
+  await ok('server adds line L4 on A', 'server', upLine({ at: T(0), dev: devA }))
+  await ok('server adds a note on B (newer)', 'server', upLine({ note: 'ไม่หวาน', at: T(6), base: T(0), dev: devB, changed: ['note'] }))
+  await ok('older qty change from A is skipped', 'server', upLine({ qty: 2, at: T(2), base: T(0), dev: devA, changed: ['qty'] }))
+  await eq('line keeps qty 1 and the note', null, `select qty || '/' || note from order_lines where id='${L4}'`, '1/ไม่หวาน')
+  await eq('line conflict logged under its bill', null, conflicts(`row_id='${L4}' and order_id='${O2}' and column_name='qty' and loser_value = '2'`), 1)
+  // The app sends sent_at / closed_at in changed_cols together with the status
+  await ok('older kitchen send from A arrives late', 'server', upLine({ status: 'sent', at: T(3), base: T(0), dev: devA, changed: ['status', 'sent_at'] }))
+  await eq('kitchen send still applied, note kept', null, `select status || '/' || note || '/' || (sent_at is not null) from order_lines where id='${L4}'`, 'sent/ไม่หวาน/true')
+  await eq('forward status move is not a conflict (nor its sent_at)', null, conflicts(`row_id='${L4}' and column_name in ('status', 'sent_at')`), 0)
+
+  // Concurrent edits never move a line status back (the kitchen screen sets ready while a server edits)
+  await ok('kitchen on B marks L4 ready', 'server', upLine({ status: 'ready', note: 'ไม่หวาน', at: T(7), base: T(6), dev: devB, changed: ['status'] }))
+  // BILL_LIFECYCLE Q3: a line that left "new" only moves its status forward, so these are refused
+  await refused('open: แก้รายการที่ส่งครัวแล้ว = ไม่ได้ (A still sees sent, edits the note)', 'server', upLine({ status: 'sent', note: 'หวานน้อย', at: T(8), base: T(6), dev: devA, changed: ['note'] }), /line_locked/)
+  await eq('note and status ready kept', null, `select status || '/' || note from order_lines where id='${L4}'`, 'ready/ไม่หวาน')
+  const L5 = '20000000-0000-0000-0000-000000000005'
+  await ok('server adds line L5 on A', 'server', upLine({ id: L5, at: T(0), dev: devA }))
+  await ok('B sends L5 to the kitchen', 'server', upLine({ id: L5, status: 'sent', at: T(2), base: T(0), dev: devB, changed: ['status', 'sent_at'] }))
+  await refused('open: แก้รายการที่ส่งครัวแล้ว = ไม่ได้ (A still sees new, edits the note)', 'server', upLine({ id: L5, note: 'แยกน้ำแข็ง', at: T(3), base: T(0), dev: devA, changed: ['note'] }), /line_locked/)
+  await eq('L5 stays sent with its sent_at, no note', null, `select status || '/' || coalesce(note, '-') || '/' || (sent_at is not null) from order_lines where id='${L5}'`, 'sent/-/true')
+  await ok('kitchen on B marks L5 ready', 'server', upLine({ id: L5, status: 'ready', at: T(4), base: T(2), dev: devB, changed: ['status'] }))
+  await refused('open: เปลี่ยนสถานะรายการ เดินหน้าอย่างเดียว (A sends L5 again without seeing ready: refused, so its stock cut is held)', 'server', upLine({ id: L5, status: 'sent', at: T(5), base: T(2), dev: devA, changed: ['status', 'sent_at'] }), /line_locked/)
+  await eq('a lower status does not move L5 back', null, `select status from order_lines where id='${L5}'`, 'ready')
+  await eq('only the qty loss is logged for L4/L5', null, conflicts(`row_id in ('${L4}','${L5}')`), 1)
+
+  // A payment made offline is never lost to a newer edit, and the guards still apply
+  await ok('cashier opens bill O3 on A', 'cashier', upOrder(O3, 'A-260101-0003', { at: T(0), dev: devA }))
+  await ok('server names the bill on B (newer)', 'server', upOrder(O3, 'A-260101-0003', { name: 'โต๊ะริม', at: T(9), base: T(0), dev: devB, changed: ['customer_name'] }))
+  await ok('older payment from A arrives late', 'cashier', upOrder(O3, 'A-260101-0003', { status: 'paid', at: T(3), base: T(0), dev: devA, changed: ['status', 'closed_at'] }))
+  await eq('bill is paid and keeps the newer name', null, `select status || '/' || customer_name || '/' || (closed_at is not null) from orders where id='${O3}'`, 'paid/โต๊ะริม/true')
+  await eq('late payment logs nothing (no false closed_at)', null, conflicts(`row_id='${O3}'`), 0)
+  await ok('server opens bill O4 on A', 'server', upOrder(O4, 'A-260101-0004', { at: T(0), dev: devA }))
+  await ok('server names O4 on B (newer)', 'server', upOrder(O4, 'A-260101-0004', { name: 'x', at: T(9), base: T(0), dev: devB, changed: ['customer_name'] }))
+  await denied('older "paid" from a server is still refused by the guard', 'server', upOrder(O4, 'A-260101-0004', { status: 'paid', at: T(3), base: T(0), dev: devA, changed: ['status', 'closed_at'] }))
+  await ok('cashier on B cancels O4', 'cashier', upOrder(O4, 'A-260101-0004', { status: 'cancelled', name: 'x', at: T(10), base: T(9), dev: devB, changed: ['status', 'closed_at'] }))
+  await denied('paying a bill another tablet cancelled is still refused', 'cashier', upOrder(O4, 'A-260101-0004', { status: 'paid', name: 'x', at: T(11), base: T(9), dev: devA, changed: ['status', 'closed_at'] }))
+
+  // A row cannot move to another store, so a skipped write cannot log into that store
+  const S2 = '40000000-0000-0000-0000-000000000002'
+  await db.exec(`insert into stores (id, name) values ('${S2}', 'ร้านอื่น')`)
+  await denied('cashier moves a bill to another store with an old time', 'cashier', `update orders set store_id='${S2}', customer_name='SPAM2', updated_at=${T(0)}, changed_cols='{customer_name}' where id='${O2}'`)
+  await eq('nothing logged in the other store', null, `select count(*)::int from sync_conflicts where store_id='${S2}'`, 0)
+  await eq('bill stays in its store', null, `select store_id = '${s}' from orders where id='${O2}'`, true)
+
+  // sync_conflicts permissions: owner reads and reviews, nobody inserts or deletes
+  await eq('owner reads the log', 'owner', conflicts('true'), 3)
+  await eq('cashier sees no log', 'cashier', conflicts('true'), 0)
+  await eq('server sees no log', 'server', conflicts('true'), 0)
+  await denied('cashier marks reviewed', 'cashier', `update sync_conflicts set status='reviewed'`)
+  await ok('owner marks reviewed (sending someone else as reviewer)', 'owner', `update sync_conflicts set status='reviewed', reviewed_at=now(), reviewed_by='${U.cashier}' where row_id='${L4}'`)
+  await eq('review time from the future is cut', 'owner', `select count(*)::int from sync_conflicts where reviewed_at > now()`, 0)
+  await eq('reviewer recorded by the server', 'owner', `select reviewed_by = '${U.owner}' from sync_conflicts where row_id='${L4}'`, true)
+  await ok('owner undoes the review', 'owner', `update sync_conflicts set status='open' where row_id='${L4}'`)
+  await eq('undo clears the reviewer', 'owner', `select reviewed_by is null and reviewed_at is null from sync_conflicts where row_id='${L4}'`, true)
+  await denied('owner edits a logged value', 'owner', `update sync_conflicts set loser_value = '5' where row_id='${L4}'`)
+  await denied('owner deletes the log', 'owner', `delete from sync_conflicts`)
+  await denied('owner inserts a log row', 'owner', `insert into sync_conflicts (store_id, table_name, row_id, order_id, column_name) values ('${s}','orders','${O2}','${O2}','x')`)
+  await denied('cashier inserts a log row', 'cashier', `insert into sync_conflicts (store_id, table_name, row_id, order_id, column_name) values ('${s}','orders','${O2}','${O2}','x')`)
+  await denied('client cannot call the trigger function directly', 'server', `select lww_client_time()`)
+  await ok('audit_log takes detail', 'owner', `insert into audit_log (store_id, action, ref_table, ref_id, reason, actor_id, detail)
+    values ('${s}','use_replaced_value','orders','${O2}','ใช้ค่าที่ถูกแทนที่จากการแก้ซ้อนกัน','${U.owner}','{"column":"discount_total","from":0,"to":10}')`)
+
+  // total is no longer exempt from the conflict log (Reviewer r2 A)
+  const O6 = '10000000-0000-0000-0000-000000000006'
+  const upTotal = (total, f) => `insert into orders (id, store_id, bill_no, channel, total, updated_at, base_updated_at, updated_device_id, changed_cols)
+    values ('${O6}','${s}','A-260101-0006','dine_in',${total},${f.at},${f.base ?? 'null'},'${f.dev}','{${(f.changed ?? []).join(',')}}')
+    on conflict (id) do update set total = excluded.total, updated_at = excluded.updated_at,
+      base_updated_at = excluded.base_updated_at, updated_device_id = excluded.updated_device_id, changed_cols = excluded.changed_cols`
+  await ok('server opens bill O6 on A', 'server', upTotal(0, { at: T(0), dev: devA }))
+  await ok('B adds items: total 50', 'server', upTotal(50, { at: T(5), base: T(0), dev: devB, changed: ['total'] }))
+  await ok('A (never saw 50) adds items: total 30', 'server', upTotal(30, { at: T(6), base: T(0), dev: devA, changed: ['total'] }))
+  await eq('replaced total is logged', null, conflicts(`row_id='${O6}' and column_name='total' and loser_value = '50.00'`), 1)
+
+  console.log('0006 closed bills are locked')
+  const O5 = '10000000-0000-0000-0000-000000000005', L6 = '20000000-0000-0000-0000-000000000006'
+  const M1 = '50000000-0000-0000-0000-000000000001', P1 = '60000000-0000-0000-0000-000000000001', P2 = '60000000-0000-0000-0000-000000000002'
+  const mod = (await one(`select id from modifiers limit 1`)).id
+  const locked = /bill_locked/
+  await ok('cashier opens bill O5 on A', 'cashier', upOrder(O5, 'A-260101-0005', { at: T(0), dev: devA }))
+  await ok('line L6', 'server', `insert into order_lines (id, store_id, order_id, menu_item_id, qty, unit_price) values ('${L6}','${s}','${O5}','${latte}',1,100)`)
+  await ok('option on L6 while it is new', 'server', `insert into order_line_modifiers (id, store_id, order_line_id, modifier_id, price_delta) values ('${M1}','${s}','${L6}','${mod}',0)`)
+  await ok('L6 sent to the kitchen', 'server', `update order_lines set status='sent', sent_at=now() where id='${L6}'`)
+  await refused('open: เพิ่มตัวเลือกให้รายการที่ส่งครัวแล้ว = ไม่ได้ (Q3)', 'server', `insert into order_line_modifiers (store_id, order_line_id, modifier_id) values ('${s}','${L6}','${mod}')`, /line_locked/)
+  await refused('open: แก้ตัวเลือกของรายการที่ส่งครัวแล้ว = ไม่ได้ (Q3)', 'owner', `update order_line_modifiers set price_delta = 5 where id='${M1}'`, /line_locked/)
+  await ok('cash 60', 'cashier', `insert into payments (id, store_id, order_id, method, amount, tendered) values ('${P1}','${s}','${O5}','cash',60,100)`)
+  await ok('PromptPay 40', 'cashier', `insert into payments (id, store_id, order_id, method, amount) values ('${P2}','${s}','${O5}','promptpay',40)`)
+  await ok('cashier on B pays O5 (total 100, VAT 7)', 'cashier', `update orders set status='paid', closed_at=now(), total=100, vat_amount=7,
+    updated_at=${T(5)}, base_updated_at=${T(0)}, updated_device_id='${devB}', changed_cols='{status,closed_at,total,vat_amount}' where id='${O5}'`)
+  // Reviewer r2 probe3: these used to overwrite total / delete the paid bill with nothing logged
+  await refused('server on A (still sees it open) renames: refused', 'server', upOrder(O5, 'A-260101-0005', { name: 'ลุงชัย', at: T(8), base: T(0), dev: devA, changed: ['customer_name'] }), locked)
+  await refused('older edit from A: refused, not skipped', 'server', upOrder(O5, 'A-260101-0005', { name: 'ลุงชัย', at: T(1), base: T(0), dev: devA, changed: ['customer_name'] }), locked)
+  await refused('server deletes the paid bill', 'server', `update orders set deleted_at = now() where id='${O5}'`, locked)
+  await refused('owner changes the total of the paid bill', 'owner', `update orders set total = 0 where id='${O5}'`, locked)
+  await refused('owner renames the paid bill (no exception for names)', 'owner', `update orders set customer_name = 'x' where id='${O5}'`, locked)
+  await eq('paid bill unchanged', null, `select status || '/' || total || '/' || vat_amount || '/' || (deleted_at is null) || '/' || coalesce(customer_name, '-') from orders where id='${O5}'`, 'paid/100.00/7.00/true/-')
+  await eq('a refused edit is not logged as a conflict', null, conflicts(`row_id='${O5}'`), 0)
+  await ok('resending the stored paid row is accepted', 'cashier', `update orders set status='paid' where id='${O5}'`)
+  await refused('add a line to the paid bill', 'server', `insert into order_lines (store_id, order_id, menu_item_id, qty, unit_price) values ('${s}','${O5}','${latte}',1,55)`, locked)
+  await refused('change qty on the paid bill', 'cashier', `update order_lines set qty = 2 where id='${L6}'`, locked)
+  await refused('void a line of the paid bill', 'owner', `update order_lines set status='voided' where id='${L6}'`, locked)
+  // ก6: no kitchen exception any more
+  await refused('paid: เปลี่ยนสถานะรายการ = ไม่ได้ (kitchen marks ready)', 'server', `update order_lines set status='ready' where id='${L6}'`, locked)
+  await refused('paid: รับเงิน = ไม่ได้ (r3-1: a second cash payment)', 'cashier', `insert into payments (store_id, order_id, method, amount) values ('${s}','${O5}','cash',100)`, locked)
+  await refused('cancelled: รับเงิน = ไม่ได้ (r3-1)', 'cashier', `insert into payments (store_id, order_id, method, amount) values ('${s}','${O4}','cash',50)`, locked)
+  await eq('paid bill still took 100 only', null, `select sum(amount)::text from payments where order_id='${O5}'`, '100.00')
+  await refused('add an option on the paid bill', 'server', `insert into order_line_modifiers (store_id, order_line_id, modifier_id) values ('${s}','${L6}','${mod}')`, locked)
+  await refused('change an option price on the paid bill', 'owner', `update order_line_modifiers set price_delta = 5 where id='${M1}'`, locked)
+  await refused('rename a cancelled bill', 'cashier', `update orders set customer_name = 'y' where id='${O4}'`, locked)
+
+  console.log('0007 void_bill command (BILL_LIFECYCLE 5.1-5.4)')
+  const R1 = '60000000-0000-0000-0000-000000000011'
+  const C1 = '80000000-0000-0000-0000-000000000001', C2 = '80000000-0000-0000-0000-000000000002', C3 = '80000000-0000-0000-0000-000000000003'
+  const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`
+  const voidCmd = (who, f = {}) => ({
+    id: f.id ?? C1, type: 'void_bill', store_id: f.store ?? s, device_id: devB, actor_id: f.actor ?? U[who],
+    created_at: '2026-01-01T10:12:00Z', order_id: f.order ?? O5, reason: f.reason ?? 'ลูกค้าขอยกเลิก',
+    promptpay_refund_method: f.pp ?? 'promptpay', refunds: f.refunds ?? [{ payment_id: P1, refund_id: R1 }],
+  })
+  const run = (who, f) => `select run_command(${lit(voidCmd(who, f))})`
+  const voidRows = (id) => `select (select count(*) from audit_log where ref_id='${id}' and action='void_bill') || '/'
+    || (select count(*) from payments where order_id='${id}' and kind='refund') || '/' || (select count(*) from voided_bills where order_id='${id}')
+    || '/' || (select status from orders where id='${id}')`
+
+  // Tablets cannot do any step of a void themselves
+  await ok('cashier writes a void_bill audit row', 'cashier', `insert into audit_log (store_id, action, ref_table, ref_id, amount, reason, actor_id) values ('${s}','void_bill','orders','${O5}',100,'ลูกค้าขอยกเลิก','${U.cashier}')`)
+  await refused('paid: Void บิลทางแถว = ไม่ได้ (paid -> voided needs the command)', 'cashier', `update orders set status='voided' where id='${O5}'`, locked)
+  await refused('Void ทางแถวแม้ตั้ง pos.command เอง = ไม่ได้', 'cashier', `update orders set status='voided' where id='${O5}' and set_config('pos.command', 'void_bill', true) is not null`, locked)
+  await refused('คืนเงินทางแถว = ไม่ได้', 'cashier', `insert into payments (store_id, order_id, method, amount, kind, refund_of) values ('${s}','${O5}','cash',-60,'refund','${P1}')`, /refund_needs_void/)
+  await denied('สำเนาบิล Void ทางแถว = ไม่ได้', 'owner', `insert into voided_bills (store_id, order_id, bill_no, reason) values ('${s}','${O5}','x','x')`)
+  await denied('client calls cmd_void_bill directly', 'cashier', `select cmd_void_bill(${lit(voidCmd('cashier'))})`)
+  await denied('client inserts a command row', 'owner', `insert into commands (id, store_id, type, actor_id, payload, result, created_at) values ('${C3}','${s}','void_bill','${U.owner}','{}','{}',now())`)
+
+  // Refused commands store nothing (5.4)
+  await refused('server: Void บิล = ไม่ได้ (42501)', 'server', run('server'), /only owner\/cashier/)
+  await refused('command sent for another user', 'cashier', run('cashier', { actor: U.owner }), /runs as the user/)
+  await refused('command for another store', 'cashier', run('cashier', { store: S2 }), /store of its user/)
+  await refused('Void ต้องมีเหตุผล (spaces only)', 'cashier', run('cashier', { reason: '   ' }), /void_needs_reason/)
+  await refused('open: Void บิล = ไม่ได้ (void_needs_paid)', 'cashier', run('cashier', { order: O6 }), /void_needs_paid/)
+  await refused('cancelled: Void บิล = ไม่ได้ (void_needs_paid)', 'cashier', run('cashier', { order: O4 }), /void_needs_paid/)
+  await refused('Void a bill that is not on the server', 'cashier', run('cashier', { order: '10000000-0000-0000-0000-0000000000ff' }), /bill_not_found/)
+  await refused('a step fails half-way (refund id already used): whole command undone', 'cashier', run('cashier', { refunds: [{ payment_id: P1, refund_id: P2 }] }), /duplicate key|unique/)
+  await eq('refused commands left nothing (audit / refunds / copy / status)', null, voidRows(O5), '1/0/0/paid')
+  await eq('no command stored', null, `select count(*)::int from commands`, 0)
+
+  // Reviewer r3-2 (probe4 D): the tablet saw only the cash payment, PromptPay 40 came from another tablet
+  await ok('paid: Void บิล = ได้ (C) (tablet saw 1 of 2 payments)', 'cashier', run('cashier'))
+  await eq('one step: audit 1 (with the probe row: 2) / 2 refunds / 1 copy / voided', null, voidRows(O5), '2/2/1/voided')
+  await eq('net of the voided bill is 0', null, `select sum(amount)::text from payments where order_id='${O5}'`, '0.00')
+  await eq('refund of the seen payment keeps the tablet id', null, `select method || '/' || amount from payments where id='${R1}' and refund_of='${P1}'`, 'cash/-60.00')
+  await eq('refund of the unseen payment made by the server (Q11, UUIDv7, PromptPay ก5)', null, `select method || '/' || amount || '/' || substr(id::text, 15, 1) from payments where refund_of='${P2}'`, 'promptpay/-40.00/7')
+  await eq('cash refund comes off the cash total (ก3)', null, `select sum(amount)::text from payments where order_id='${O5}' and method='cash'`, '0.00')
+  await eq('refund time is the tablet time of the command', null, `select count(*)::int from payments where order_id='${O5}' and kind='refund' and created_at = '2026-01-01T10:12:00Z'`, 2)
+  await eq('r3-3: only the status changed (name, total, closed_at kept)', null, `select status || '/' || total || '/' || coalesce(customer_name, '-') || '/' || (closed_at is not null) || '/' || (updated_by = '${U.cashier}') from orders where id='${O5}'`, 'voided/100.00/-/true/true')
+  await eq('audit row of the command', null, `select amount || '/' || reason || '/' || (actor_id = '${U.cashier}') || '/' || (detail->>'command_id') from audit_log where ref_id='${O5}' and action='void_bill' and detail is not null`, `100.00/ลูกค้าขอยกเลิก/true/${C1}`)
+  await eq('copy built by the server (ก2)', null, `select bill_no || '/' || paid_total || '/' || refund_total || '/' || jsonb_array_length(snapshot->'lines') || '/'
+    || jsonb_array_length(snapshot->'modifiers') || '/' || jsonb_array_length(snapshot->'payments') || '/' || (snapshot->'order'->>'status') || '/'
+    || reason || '/' || (voided_by = '${U.cashier}') || '/' || (device_id = '${devB}') from voided_bills where order_id='${O5}'`,
+    'A-260101-0005/100.00/-100.00/1/1/4/voided/ลูกค้าขอยกเลิก/true/true')
+  await eq('stock is not returned by a void (ก4)', null, `select count(*)::int from stock_movements where ref_id='${L6}'`, 0)
+  await eq('command stored with its result', null, `select type || '/' || (actor_id = '${U.cashier}') || '/' || (result->>'status') || '/' || jsonb_array_length(result->'refund_ids') from commands where id='${C1}'`, 'void_bill/true/voided/2')
+
+  // Idempotent (5.1)
+  await eq('resend of the same command returns the stored result', 'cashier', `select run_command(${lit(voidCmd('cashier'))}) = (select result from commands where id='${C1}')`, true)
+  await eq('resend did nothing', null, voidRows(O5), '2/2/1/voided')
+  await refused('same id, other payload = command_id_reused', 'cashier', run('cashier', { reason: 'อื่น' }), /command_id_reused/)
+  await refused('same id, other user = command_id_reused', 'owner', run('owner'), /command_id_reused/)
+  // Q7: another tablet voids the same bill with its own command
+  await eq('voided: Void บิลซ้ำ (Q7) = สำเร็จแบบไม่ทำอะไร', 'owner', `select (run_command(${lit(voidCmd('owner', { id: C2, reason: 'ซ้ำจากเครื่อง A' }))})->>'duplicate')`, 'true')
+  await eq('Q7: no second refund or copy', null, voidRows(O5), '2/2/1/voided')
+  await eq('Q7: second reason kept as void_bill_duplicate', null, `select reason from audit_log where ref_id='${O5}' and action='void_bill_duplicate'`, 'ซ้ำจากเครื่อง A')
+
+  // The voided bill and its copy
+  await refused('voided: แก้ช่องบิล = ไม่ได้', 'owner', `update orders set customer_name = 'z' where id='${O5}'`, locked)
+  await refused('voided cannot go back to paid', 'owner', `update orders set status='paid' where id='${O5}'`, locked)
+  await refused('voided: รับเงิน = ไม่ได้', 'cashier', `insert into payments (store_id, order_id, method, amount) values ('${s}','${O5}','cash',10)`, locked)
+  await denied('refund the same payment twice', 'owner', `insert into payments (store_id, order_id, method, amount, kind, refund_of) values ('${s}','${O5}','cash',-60,'refund','${P1}')`)
+  await denied('cashier edits a payment', 'cashier', `update payments set amount = 1 where id='${P1}'`)
+  await denied('cashier edits the void copy', 'cashier', `update voided_bills set reason = 'x' where order_id='${O5}'`)
+  await denied('owner deletes the void copy', 'owner', `delete from voided_bills where order_id='${O5}'`)
+  await eq('owner reads the void copy', 'owner', `select count(*)::int from voided_bills`, 1)
+  await eq('server cannot read void copies', 'server', `select count(*)::int from voided_bills`, 0)
+  await eq('cashier reads commands', 'cashier', `select count(*)::int from commands`, 2)
+  await eq('server cannot read commands', 'server', `select count(*)::int from commands`, 0)
+  await denied('owner edits a command', 'owner', `update commands set result = '{}'`)
+  await denied('owner deletes a command', 'owner', `delete from commands`)
+  await ok('voided: ส่งแถวเดิมซ้ำ = รับ ไม่ทำอะไร', 'cashier', `update orders set status='voided' where id='${O5}'`)
+}
+
+// docs/BILL_LIFECYCLE.md: one test (at least) per cell of table 2 (action x bill status) and table 4
+// (line status). Test names start with the cell: "<status>: <action> = ได้/ไม่ได้".
+console.log('BILL_LIFECYCLE table 2: action x bill status')
+{
+  const id = (n) => `90000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const mod = (await one(`select id from modifiers limit 1`)).id
+  const L = /bill_locked/
+  const bill = (o, no) => `insert into orders (id, store_id, bill_no, channel) values ('${o}','${s}','B-${no}','dine_in')`
+  const line = (l, o, st = 'new') => `insert into order_lines (id, store_id, order_id, menu_item_id, qty, unit_price, status, sent_at)
+    values ('${l}','${s}','${o}','${latte}',1,50,'${st}',${st === 'new' ? 'null' : 'now()'})`
+  const option = (m, l) => `insert into order_line_modifiers (id, store_id, order_line_id, modifier_id) values ('${m}','${s}','${l}','${mod}')`
+  const pay = (p, o, method = 'cash', amount = 50) => `insert into payments (id, store_id, order_id, method, amount) values ('${p}','${s}','${o}','${method}',${amount})`
+  const close = (o, st) => `update orders set status='${st}', closed_at=now() + interval '1 second' where id='${o}'`
+  const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`
+  let cmdN = 0
+  const voidOf = (who, o, f = {}) => `select run_command(${lit({
+    id: `81000000-0000-0000-0000-${String(++cmdN).padStart(12, '0')}`, type: 'void_bill', store_id: s, device_id: null,
+    actor_id: U[who], created_at: new Date().toISOString(), order_id: o, reason: 'ทดสอบ', promptpay_refund_method: f.pp ?? 'promptpay', refunds: f.refunds ?? [] })})`
+
+  const BO = id(1), BP = id(2), BC = id(3), BV = id(4), BX = id(5), BY = id(6), BW = id(7), BP2 = id(8)
+  const LN = id(11), LS = id(12), LP = id(13), LC = id(14), LV = id(15), LS2 = id(17)
+  const MN = id(21), MP = id(22)
+  for (const q of [
+    bill(BO, 1), line(LN, BO), option(MN, LN), line(LS, BO, 'sent'), line(LS2, BO, 'sent'),
+    bill(BP, 2), line(LP, BP), option(MP, LP), line(id(61), BP, 'sent'), line(id(62), BP, 'preparing'), line(id(63), BP, 'ready'),
+    line(id(64), BP, 'served'), line(id(65), BP, 'voided'), pay(id(31), BP), close(BP, 'paid'),
+    bill(BC, 3), line(LC, BC), close(BC, 'cancelled'),
+    bill(BV, 4), line(LV, BV, 'sent'), pay(id(32), BV, 'promptpay', 30), close(BV, 'paid'),
+    bill(BX, 5), bill(BY, 6), bill(BW, 7), pay(id(34), BW),
+    bill(BP2, 8), pay(id(35), BP2, 'promptpay', 40), close(BP2, 'paid'),
+  ]) await as('cashier', q)
+  await ok('setup: voided bill (owner, PromptPay refunded as cash)', 'owner', voidOf('owner', BV, { pp: 'cash' }))
+  await eq('ก5: PromptPay refunded as cash when chosen', null, `select method::text from payments where order_id='${BV}' and kind='refund'`, 'cash')
+  const closed = { paid: BP, cancelled: BC, voided: BV }
+  const closedLine = { paid: LP, cancelled: LC, voided: LV }
+
+  // แก้ช่องบิล
+  await ok('open: แก้ช่องบิล = ได้ (S)', 'server', `update orders set customer_name='โต๊ะริม', channel='takeaway' where id='${BO}'`)
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: แก้ช่องบิล = ไม่ได้`, 'owner', `update orders set customer_name='x' where id='${o}'`, L)
+  // เพิ่มรายการ / เพิ่มตัวเลือก
+  await ok('open: เพิ่มรายการ = ได้ (S)', 'server', line(id(41), BO))
+  await ok('open: เพิ่มตัวเลือก (รายการ new) = ได้ (S)', 'server', option(id(42), LN))
+  for (const [st, o] of Object.entries(closed)) {
+    await refused(`${st}: เพิ่มรายการ = ไม่ได้`, 'owner', line(id(100 + Object.keys(closed).indexOf(st)), o), L)
+    await refused(`${st}: เพิ่มตัวเลือก = ไม่ได้`, 'owner', option(id(110 + Object.keys(closed).indexOf(st)), closedLine[st]), L)
+  }
+  // แก้รายการ
+  await ok('open: แก้รายการ new = ได้ (S)', 'server', `update order_lines set qty=2, note='หวานน้อย' where id='${LN}'`)
+  await refused('open: แก้รายการที่ส่งครัวแล้ว = ไม่ได้ (Q3)', 'owner', `update order_lines set qty=2 where id='${LS}'`, /line_locked/)
+  await refused('open: แก้ตัวเลือกของรายการที่ส่งครัวแล้ว = ไม่ได้ (Q3)', 'server', option(id(43), LS), /line_locked/)
+  for (const [st, l] of Object.entries(closedLine)) await refused(`${st}: แก้รายการ = ไม่ได้`, 'owner', `update order_lines set qty=3 where id='${l}'`, L)
+  await refused('paid: แก้ตัวเลือก = ไม่ได้', 'owner', `update order_line_modifiers set price_delta=5 where id='${MP}'`, L)
+  // void รายการ
+  await ok('open: void รายการ new = ได้ (S ไม่ต้องมีเหตุผล)', 'server', `update order_lines set status='voided' where id='${id(41)}'`)
+  await denied('open: void รายการที่ส่งครัวแล้ว (S) = ไม่ได้', 'server', `update order_lines set status='voided' where id='${LS2}'`)
+  await ok('open: void รายการที่ส่งครัวแล้ว (C) = ได้', 'cashier', `update order_lines set status='voided' where id='${LS2}'`)
+  for (const [st, l] of Object.entries(closedLine)) await refused(`${st}: void รายการ = ไม่ได้`, 'owner', `update order_lines set status='voided' where id='${l}'`, L)
+  // ส่วนลด
+  await denied('open: ส่วนลด (S) = ไม่ได้', 'server', `update orders set discount_total=5 where id='${BO}'`)
+  await ok('open: ส่วนลด (C) = ได้', 'cashier', `update orders set discount_total=5 where id='${BO}'`)
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: ส่วนลด = ไม่ได้`, 'owner', `update orders set discount_total=1 where id='${o}'`, L)
+  // รับเงิน
+  await denied('open: รับเงิน (S) = ไม่ได้', 'server', pay(id(36), BX))
+  await ok('open: รับเงิน (C) = ได้', 'cashier', pay(id(37), BX))
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: รับเงิน = ไม่ได้`, 'cashier', pay(id(120 + Object.keys(closed).indexOf(st)), o), L)
+  // ปิดบิล (row path until pay_bill in step 4)
+  await denied('open: ปิดบิล (S) = ไม่ได้', 'server', close(BX, 'paid'))
+  await ok('open: ปิดบิล (C) = ได้', 'cashier', close(BX, 'paid'))
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: ปิดบิล = ไม่ได้`, 'owner', close(o, 'paid'), L)
+  // ยกเลิกบิล
+  await denied('open: ยกเลิกบิล (S) = ไม่ได้', 'server', close(BY, 'cancelled'))
+  await refused('open: ยกเลิกบิลที่รับเงินแล้ว = ไม่ได้ (Q1)', 'cashier', close(BW, 'cancelled'), /cancel_has_payment/)
+  await ok('open: ยกเลิกบิล (C, ยังไม่รับเงิน) = ได้', 'cashier', close(BY, 'cancelled'))
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: ยกเลิกบิล = ไม่ได้`, 'owner', close(o, 'cancelled'), L)
+  // Void บิล
+  await refused('open: Void บิล = ไม่ได้', 'owner', voidOf('owner', BO), /void_needs_paid/)
+  await ok('paid: Void บิล (O) = ได้', 'owner', voidOf('owner', BP2))
+  await eq('paid: Void บิล (O): voided, net 0', null, `select (select status::text from orders where id='${BP2}') || '/' || (select sum(amount) from payments where order_id='${BP2}')`, 'voided/0.00')
+  await refused('cancelled: Void บิล = ไม่ได้', 'owner', voidOf('owner', BC), /void_needs_paid/)
+  await eq('voided: Void บิลซ้ำ = สำเร็จไม่ทำอะไร (Q7)', 'cashier', `select (${voidOf('cashier', BV)})->>'duplicate'`, 'true')
+  // Q7: tablet B voids the same bill with its own refund id. The result tells B the server made
+  // none of its refunds (refund_ids []), so B drops its own row (outbox settleCommand)
+  const RB = id(140)
+  await eq('Q7: เครื่องที่สอง Void ซ้ำ ผลมี refund_ids ว่าง', 'cashier',
+    `select ((${voidOf('cashier', BV, { refunds: [{ payment_id: id(32), refund_id: RB }] })})->'refund_ids')::text`, '[]')
+  await eq('Q7: เซิร์ฟเวอร์ไม่มีแถวคืนเงินของเครื่องที่สอง, คืนเงิน 1 แถว, ยอดสุทธิ 0', null,
+    `select (select count(*) from payments where id='${RB}') || '/' || (select count(*) from payments where order_id='${BV}' and kind='refund')
+      || '/' || (select sum(amount) from payments where order_id='${BV}')`, '0/1/0.00')
+  // ลบ
+  await refused('open: ลบบิล = ไม่ได้ (Q2)', 'owner', `update orders set deleted_at=now() where id='${BO}'`, /bill_no_delete/)
+  await refused('open: สร้างบิลที่ลบแล้ว = ไม่ได้ (Q2)', 'owner', `insert into orders (store_id, bill_no, channel, deleted_at) values ('${s}','B-99','dine_in',now())`, /bill_no_delete/)
+  // ตาราง 1 (ใหม่) -> open: every role, the closing steps come after (ก9)
+  let newNo = 200
+  for (const who of ['server', 'cashier', 'owner']) {
+    for (const st of ['paid', 'cancelled', 'voided']) {
+      await refused(`(ใหม่) สร้างบิลเป็น ${st} (${who}) = ไม่ได้`, who,
+        `insert into orders (store_id, bill_no, channel, status, closed_at) values ('${s}','B-${++newNo}','dine_in','${st}',now())`,
+        st === 'voided' ? /void_needs_paid/ : /bill_must_start_open/)
+    }
+  }
+  await refused('open: ลบรายการ = ไม่ได้ (Q2, void it)', 'server', `update order_lines set deleted_at=now() where id='${LN}'`, /line_no_delete/)
+  for (const [st, o] of Object.entries(closed)) await refused(`${st}: ลบ = ไม่ได้`, 'owner', `update orders set deleted_at=now() where id='${o}'`, L)
+  // เปลี่ยนสถานะรายการ
+  await ok('open: เปลี่ยนสถานะรายการ new -> sent (S) = ได้', 'server', `update order_lines set status='sent', sent_at=now() where id='${LN}'`)
+  await ok('open: เปลี่ยนสถานะรายการ sent -> preparing (S) = ได้', 'server', `update order_lines set status='preparing' where id='${LS}'`)
+  await refused('open: เปลี่ยนสถานะรายการถอยหลัง = ไม่ได้', 'server', `update order_lines set status='sent' where id='${LS}'`, /line_locked/)
+  for (const [st, l] of Object.entries(closedLine)) await refused(`${st}: เปลี่ยนสถานะรายการ = ไม่ได้ (ก6)`, 'server', `update order_lines set status='served' where id='${l}'`, L)
+  // ส่งแถวเดิมซ้ำ
+  for (const [st, o] of Object.entries({ open: BO, ...closed })) {
+    await ok(`${st}: ส่งแถวเดิมซ้ำ = รับ`, 'cashier', `update orders set customer_name = customer_name, status = status where id='${o}'`)
+  }
+
+  console.log('BILL_LIFECYCLE table 4: line status')
+  const B4 = id(9)
+  const ln = (n, st) => line(id(n), B4, st)
+  for (const q of [bill(B4, 9), ln(51, 'new'), ln(57, 'new'), ln(52, 'sent'), ln(58, 'sent'), ln(53, 'preparing'), ln(59, 'preparing'),
+    ln(54, 'ready'), ln(66, 'ready'), ln(55, 'served'), ln(56, 'voided')]) await as('cashier', q)
+  const onHand = async () => (await one(`select on_hand from stock_levels where stock_item_id='${bean}'`)).on_hand
+  const before = await onHand()
+  await ok('new: ไปต่อ sent (S) = ได้', 'server', `update order_lines set status='sent', sent_at=now() where id='${id(57)}'`)
+  await ok('new: ไปต่อ voided (S ไม่ต้องมีเหตุผล) = ได้', 'server', `update order_lines set status='voided' where id='${id(51)}'`)
+  await eq('new: สต็อก ยังไม่ตัด (DB never cuts by itself)', null, `select on_hand::text from stock_levels where stock_item_id='${bean}'`, String(before))
+  await refused('new: ในบิลปิด แก้ไม่ได้', 'server', `update order_lines set note='x' where id='${LP}'`, L)
+  await ok('sent: ไปต่อ served (S) = ได้', 'server', `update order_lines set status='served' where id='${id(52)}'`)
+  await denied('sent: ไปต่อ voided (S) = ไม่ได้', 'server', `update order_lines set status='voided' where id='${id(58)}'`)
+  await ok('sent: ไปต่อ voided (C) = ได้', 'cashier', `update order_lines set status='voided' where id='${id(58)}'`)
+  await ok('sent: สต็อก ตัดตอนส่งครัว (sale, S) = ได้', 'server', `insert into stock_movements (store_id, stock_item_id, type, qty, ref_table, ref_id) values ('${s}','${bean}','sale',-18,'order_lines','${id(58)}')`)
+  await ok('sent: void ก่อนทำ คืนเป็น sale_return (C) = ได้', 'cashier', `insert into stock_movements (store_id, stock_item_id, type, qty, ref_table, ref_id) values ('${s}','${bean}','sale_return',18,'order_lines','${id(58)}')`)
+  await refused('sent: ในบิลปิด แก้ไม่ได้', 'server', `update order_lines set status='preparing' where id='${id(61)}'`, L)
+  await ok('preparing: ไปต่อ ready (S) = ได้', 'server', `update order_lines set status='ready' where id='${id(53)}'`)
+  await denied('preparing: ไปต่อ voided (S) = ไม่ได้', 'server', `update order_lines set status='voided' where id='${id(59)}'`)
+  await ok('preparing: ไปต่อ voided (C) = ได้', 'cashier', `update order_lines set status='voided' where id='${id(59)}'`)
+  await ok('preparing: void หลังทำ ไม่คืน ลง audit_log เป็นของเสีย (C) = ได้', 'cashier', `insert into audit_log (store_id, action, ref_table, ref_id, reason, actor_id, detail) values ('${s}','void_line','order_lines','${id(59)}','ลูกค้าเปลี่ยนใจ','${U.cashier}','{"waste":true}')`)
+  await refused('preparing: ในบิลปิด แก้ไม่ได้', 'server', `update order_lines set status='ready' where id='${id(62)}'`, L)
+  await ok('ready: ไปต่อ served (S) = ได้', 'server', `update order_lines set status='served' where id='${id(54)}'`)
+  await denied('ready: ไปต่อ voided (S) = ไม่ได้', 'server', `update order_lines set status='voided' where id='${id(66)}'`)
+  await ok('ready: ไปต่อ voided (C) = ได้', 'cashier', `update order_lines set status='voided' where id='${id(66)}'`)
+  await ok('ready: void ไม่คืน ลง audit_log เป็นของเสีย (C) = ได้', 'cashier', `insert into audit_log (store_id, action, ref_table, ref_id, reason, actor_id, detail) values ('${s}','void_line','order_lines','${id(66)}','ทำหก','${U.cashier}','{"waste":true}')`)
+  await refused('ready: ในบิลปิด แก้ไม่ได้', 'server', `update order_lines set status='served' where id='${id(63)}'`, L)
+  await denied('served: ไปต่อ voided (S) = ไม่ได้', 'server', `update order_lines set status='voided' where id='${id(55)}'`)
+  await ok('served: ไปต่อ voided (C) = ได้', 'cashier', `update order_lines set status='voided' where id='${id(55)}'`)
+  await ok('served: void ไม่คืน ลง audit_log เป็นของเสีย (C) = ได้', 'cashier', `insert into audit_log (store_id, action, ref_table, ref_id, reason, actor_id, detail) values ('${s}','void_line','order_lines','${id(55)}','ลูกค้าไม่พอใจ','${U.cashier}','{"waste":true}')`)
+  await refused('served: ในบิลปิด แก้ไม่ได้', 'owner', `update order_lines set status='voided' where id='${id(64)}'`, L)
+  await refused('voided: ไปต่อ = ไม่มี', 'owner', `update order_lines set status='served' where id='${id(56)}'`, /line_locked/)
+  await refused('voided: ในบิลปิด ค้างตามเดิม แก้ไม่ได้', 'owner', `update order_lines set note='x' where id='${id(65)}'`, L)
+  await eq('ก4: Void บิลไม่คืนสต็อก (no movement for lines of voided bills)', null, `select count(*)::int from stock_movements where ref_id in ('${LV}')`, 0)
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
 for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`]]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
+
+// A rollback file that refuses ends inside its own begin; roll that back before going on
+async function refusedFile(name, file, re) {
+  try { await db.exec(sql(file)); fail++; console.log('  FAIL', name, '=> ran') }
+  catch (e) {
+    await db.exec('rollback')
+    if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
+  }
+}
+console.log('rollbacks: 0007, then 0006, then 0005')
+await refusedFile('0006 rollback refuses while 0007 is in place', 'docs/rollback/0006_closed_bill_lock_void.down.sql', /0007_commands\.down\.sql first/)
+await refusedFile('0007 rollback refuses while commands exist', 'docs/rollback/0007_commands.down.sql', /commands exist/)
+// Test only: clear the command rows behind the triggers' back, as the owner would after exporting them
+await db.exec(`delete from commands`)
+try { await db.exec(sql('docs/rollback/0007_commands.down.sql')); pass++; console.log('  ok   0007 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0007 rollback runs =>', e.message) }
+await eq('0007 table and functions gone', null, `select (to_regclass('public.commands') is null and to_regprocedure('run_command(jsonb)') is null)::text`, 'true')
+await refusedFile('0006 rollback refuses while voided bills exist', 'docs/rollback/0006_closed_bill_lock_void.down.sql', /voided bills or refunds exist/)
+await db.exec(`set session_replication_role = replica;
+  delete from voided_bills; delete from payments where kind = 'refund'; update orders set status = 'cancelled' where status::text = 'voided';
+  set session_replication_role = origin;`)
+try { await db.exec(sql('docs/rollback/0006_closed_bill_lock_void.down.sql')); pass++; console.log('  ok   rollback runs') }
+catch (e) { fail++; console.log('  FAIL rollback runs =>', e.message) }
+await eq('0006 table and payment columns gone', null, `select count(*)::int from information_schema.columns where (table_name = 'payments' and column_name in ('kind','refund_of')) or table_name = 'voided_bills'`, 0)
+await ok('a paid bill can be renamed again after rollback', 'owner', `update orders set customer_name = 'หลังย้อน 0006' where bill_no = 'A-260101-0003'`)
+await refused('r3-5: no bill can use the left-over enum value voided', 'owner', `update orders set status = 'voided' where bill_no = 'A-260101-0006'`, /orders_no_voided/)
+await denied('payment amount must be positive again', 'cashier', `insert into payments (store_id, order_id, method, amount) values ('${s}','10000000-0000-0000-0000-000000000002','cash',-1)`)
+
+console.log('0005 rollback (docs/rollback/0005_client_lww.down.sql, run last)')
+try { await db.exec(sql('docs/rollback/0005_client_lww.down.sql')); pass++; console.log('  ok   rollback runs') }
+catch (e) { fail++; console.log('  FAIL rollback runs =>', e.message) }
+await eq('0005 columns gone', null, `select count(*)::int from information_schema.columns where table_name in ('orders','order_lines','audit_log') and column_name in ('updated_by','updated_device_id','base_updated_at','changed_cols','detail')`, 0)
+await eq('0005 tables gone', null, `select count(*)::int from information_schema.tables where table_name in ('sync_conflicts','device_clocks')`, 0)
+await ok('bill edit works after rollback', 'cashier', `update orders set customer_name = 'หลังย้อน', updated_at = '2020-01-01' where bill_no = 'A-260101-0002'`)
+await eq('updated_at is server time again', null, `select updated_at > now() - interval '1 minute' from orders where bill_no = 'A-260101-0002'`, true)
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

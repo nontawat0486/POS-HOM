@@ -1,4 +1,4 @@
-import type { FetchResult, Remote, WriteResult } from '../db/remote'
+import type { CommandResult, FetchResult, Remote, WriteResult } from '../db/remote'
 import type { OutboxOp, Row } from '../db/schema'
 import { PosDB } from '../db/schema'
 import { rowKey, type SyncTable } from '../db/tables'
@@ -54,6 +54,30 @@ export class FakeRemote implements Remote {
       m.set(key, row)
     }
     return this.afterWrite(call, n) ?? { ok: true }
+  }
+
+  /** A command is recorded like a write (table "commands", op "command"); the hooks apply to it too */
+  /** What run_command returns for a command (none by default) */
+  commandResult: (cmd: Row) => Row | undefined = () => undefined
+
+  async runCommand(actorId: string, cmd: Row): Promise<CommandResult> {
+    const call = { actorId, table: 'commands', op: 'command' as const, row: cmd }
+    this.calls.push(call)
+    const n = this.calls.length
+    const refused = this.beforeWrite(call, n)
+    if (refused) return refused
+    const m = this.data.get('commands') ?? new Map<string, Row>()
+    this.data.set('commands', m)
+    if (!m.has(String(cmd.id))) m.set(String(cmd.id), cmd)
+    return this.afterWrite(call, n) ?? { ok: true, result: this.commandResult(cmd) }
+  }
+
+  clocks: { deviceId: string; clientNow: string }[] = []
+  clockError: WriteResult | null = null
+
+  async reportClock(deviceId: string, clientNow: string): Promise<WriteResult> {
+    this.clocks.push({ deviceId, clientNow })
+    return this.clockError ?? { ok: true }
   }
 
   async fetchChanged(t: SyncTable, since: string | null, offset: number, limit: number): Promise<FetchResult> {

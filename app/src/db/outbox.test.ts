@@ -175,7 +175,7 @@ describe('pushOutbox: order', () => {
       ['orders', 'cashier-1', 'upsert'],
     ])
     expect(await db.outbox.count()).toBe(0)
-    expect(remote.rows('orders')).toEqual([order('0001', { status: 'paid' })])
+    expect(remote.rows('orders')).toMatchObject([order('0001', { status: 'paid' })])
   })
 })
 
@@ -347,7 +347,7 @@ describe('pushOutbox: rows that depend on a refused row', () => {
     refusing = false
     await retryFailed(db)
     expect(await pushOutbox(db, remote)).toEqual({ sent: 2, failed: 0 })
-    expect(remote.rows('order_lines')).toEqual([{ id: 'l1', status: 'new', qty: 2 }])
+    expect(remote.rows('order_lines')).toMatchObject([{ id: 'l1', status: 'new', qty: 2 }])
   })
 
   it('holds the rest of a batch when one of its rows is refused', async () => {
@@ -614,7 +614,7 @@ describe('pushOutbox: idempotent', () => {
 
     await pushOutbox(db, remote, backoffMs(1))
     expect(remote.calls).toHaveLength(2)
-    expect(remote.rows('orders')).toEqual([order('0001')])
+    expect(remote.rows('orders')).toMatchObject([order('0001')])
     expect(await db.outbox.count()).toBe(0)
   })
 
@@ -637,7 +637,7 @@ describe('pushOutbox: idempotent', () => {
     await saveRow(db, ctx, 'order_lines', { id: 'l1', status: 'new' })
     await saveRow(db, ctx, 'order_lines', { id: 'l1', status: 'sent' })
     await pushOutbox(db, remote)
-    expect(remote.rows('order_lines')).toEqual([{ id: 'l1', status: 'sent' }])
+    expect(remote.rows('order_lines')).toMatchObject([{ id: 'l1', status: 'sent' }])
   })
 
   it('does nothing on an empty queue', async () => {

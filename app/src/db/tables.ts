@@ -14,7 +14,27 @@ export interface SyncTable {
    * The push holds a row whose parent the server refused. store_id and auth.users are left out.
    */
   refs?: Ref[]
+  /**
+   * orders / order_lines (0005): the newest edit by tablet time wins on the server. Each write
+   * carries updated_at, base_updated_at, updated_by, updated_device_id and changed_cols.
+   */
+  lww?: boolean
+  /** Rows only the server writes (by a command); the tablet reads them and never queues one */
+  readOnly?: boolean
+  /** false: the tablet never pulls this table */
+  pull?: false
 }
+
+/** Columns the tablet fills in on an lww table; they are never counted as a user's change */
+export const LWW_META_COLUMNS = [
+  'updated_at',
+  'base_updated_at',
+  'updated_by',
+  'updated_device_id',
+  'changed_cols',
+  'synced_at',
+  'created_at',
+]
 
 /** `column` holds the id of a row in `table`, or in the table named by the row's `tableColumn` */
 export type Ref = { column: string; table: string } | { column: string; tableColumn: string }
@@ -68,17 +88,26 @@ export const SYNC_TABLES: SyncTable[] = [
   {
     name: 'orders',
     pk: id,
+    lww: true,
     refs: [ref('device_id', 'devices'), ref('table_id', 'dining_tables'), ref('shift_id', 'cash_shifts')],
   },
   {
     name: 'order_lines',
     pk: id,
+    lww: true,
     refs: [ref('order_id', 'orders'), ref('menu_item_id', 'menu_items'), ref('variant_id', 'item_variants')],
   },
   { name: 'order_line_modifiers', pk: id, refs: [ref('order_line_id', 'order_lines'), ref('modifier_id', 'modifiers')] },
-  { name: 'payments', pk: id, appendOnly: true, refs: [ref('order_id', 'orders')] },
+  // 0006: a refund is a new row (kind 'refund', negative amount) pointing at the payment it returns
+  { name: 'payments', pk: id, appendOnly: true, refs: [ref('order_id', 'orders'), ref('refund_of', 'payments')] },
+  // 0006: one copy of the whole bill per void, made by the void_bill command; owner/cashier read it
+  { name: 'voided_bills', pk: id, appendOnly: true, readOnly: true, refs: [ref('order_id', 'orders'), ref('device_id', 'devices')] },
+  // 0007: one server command per outbox entry (op 'command'); kept on this tablet until sent
+  { name: 'commands', pk: id, writeOp: 'command', pull: false, refs: [ref('order_id', 'orders')] },
   { name: 'print_jobs', pk: id, refs: [ref('order_id', 'orders')] },
   { name: 'audit_log', pk: id, appendOnly: true, refs: [polyRef] },
+  // 0005: written by a server trigger; the owner can only mark rows reviewed (status, reviewed_*)
+  { name: 'sync_conflicts', pk: id, writeOp: 'update' },
 ]
 
 const byName = new Map(SYNC_TABLES.map((t) => [t.name, t]))
