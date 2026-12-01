@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>POS-HOM — ต้นแบบหน้าจัดการเมนู (Step 3)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Noto+Sans+Thai+Looped:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+/* Exact brand tokens from app/src/styles.css */
+:root {
+  --c-primary: #1e7a8c;
+  --c-primary-dark: #145866;
+  --c-primary-tint: #e1f3f2;
+  --c-teal: #29b4ad;
+  --c-gold: #d4b13f;
+  --c-gold-tint: #fbf3d7;
+  --c-bg: #f3f7f6;
+  --c-surface: #ffffff;
+  --c-ink: #15282c;
+  --c-muted: #4a5f63;
+  --c-line: #d3e0df;
+  --c-line-strong: #738a8d;
+  --c-disabled-bg: #e6eceb;
+  --c-success: #1d7a46;
+  --c-success-bg: #e2f3e8;
+  --c-warning: #8f4700;
+  --c-warning-bg: #ffeacc;
+  --c-danger: #b42318;
+  --c-danger-bg: #fde4e1;
+
+  --font-head: 'Mitr', 'Noto Sans Thai Looped', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', system-ui, sans-serif;
+  --font-body: 'Noto Sans Thai Looped', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', system-ui, sans-serif;
+  --fs-tech: 14px;
+  --fs-body: 18px;
+  --fs-btn: 20px;
+  --fs-lg: 22px;
+  --fs-val: 26px;
+  --fs-h2: 26px;
+  --fs-h1: 32px;
+  --fs-money: 34px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-dialog: 24px;
+  --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(21, 40, 44, 0.06), 0 4px 12px rgba(21, 40, 44, 0.06);
+  --shadow-2: 0 16px 40px rgba(21, 40, 44, 0.22);
+  --shadow-btn: 0 3px 0 var(--c-primary-dark);
+  --shadow-btn-danger: 0 3px 0 #7d1810;
+  --tap: 56px;
+  --tap-main: 64px;
+
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--c-ink);
+  background: var(--c-bg);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+h1 { font-family: var(--font-head); font-weight: 500; font-size: var(--fs-h1); line-height: 1.25; margin: 0 0 6px; }
+h2 { font-family: var(--font-head); font-weight: 500; font-size: var(--fs-h2); line-height: 1.3; margin: 0 0 12px; }
+h3 { font-family: var(--font-head); font-weight: 500; font-size: var(--fs-lg); line-height: 1.3; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+
+.muted { color: var(--c-muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+.i {
+  width: 24px; height: 24px; flex: none;
+  stroke: currentColor; fill: none; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------- Shell & StatusBar ---------- */
+.shell { min-height: 100%; display: flex; flex-direction: column; }
+
+.sbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px;
+  background: var(--c-surface);
+  border-bottom: 4px solid var(--c-gold);
+  box-shadow: 0 2px 6px rgba(21, 40, 44, 0.06);
+}
+.sb-brand {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-head); font-weight: 600; font-size: 22px; color: var(--c-primary-dark);
+}
+.sb-mark {
+  width: 44px; height: 44px; border-radius: 12px;
+  background: var(--c-primary); color: #fff;
+  display: grid; place-items: center; font-weight: 600;
+}
+.sb-spacer { flex: 1; }
+.sb-chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sb-user { display: flex; align-items: center; gap: 10px; }
+.sb-who { display: flex; flex-direction: column; line-height: 1.2; text-align: right; font-weight: 700; }
+.sb-who small { font-weight: 400; font-size: 16px; color: var(--c-muted); }
+.avatar-sm {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: var(--c-gold-tint); border: 2px solid #e9d48c; color: var(--c-ink);
+  display: grid; place-items: center; font-family: var(--font-head); font-size: 22px; font-weight: 500;
+}
+
+.chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 14px; border-radius: var(--r-pill);
+  background: var(--c-bg); border: 1px solid var(--c-line);
+  font-weight: 600; font-size: 17px; white-space: nowrap; color: var(--c-ink);
+}
+.chip-ok { background: var(--c-success-bg); color: var(--c-success); border-color: transparent; }
+.chip-warn { background: var(--c-warning-bg); color: var(--c-warning); border-color: transparent; }
+.chip-btn { cursor: pointer; min-height: 48px; border: 2px solid currentColor; }
+
+/* ---------- Content ---------- */
+.content { flex: 1; padding: 20px 24px 60px; }
+.page { max-width: 980px; margin: 0 auto; }
+
+/* ---------- Buttons ---------- */
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--c-primary-dark); outline-offset: 3px;
+}
+
+.btn {
+  font-family: var(--font-body); font-weight: 600; font-size: var(--fs-btn);
+  min-height: var(--tap); min-width: var(--tap);
+  padding: 0 20px; border-radius: var(--r-md);
+  border: 2px solid var(--c-line-strong);
+  background: var(--c-surface); color: var(--c-primary-dark);
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  white-space: nowrap;
+}
+.btn:active:not(:disabled) { transform: translateY(2px); }
+.btn-primary {
+  min-height: var(--tap-main);
+  background: var(--c-primary); border-color: var(--c-primary); color: #fff;
+  box-shadow: var(--shadow-btn);
+}
+.btn-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--c-primary-dark); }
+.btn-danger {
+  min-height: var(--tap-main);
+  background: var(--c-danger); border-color: var(--c-danger); color: #fff;
+  box-shadow: var(--shadow-btn-danger);
+}
+.btn-danger-outline { border-color: var(--c-danger); color: var(--c-danger); background: #fff; }
+.btn-soft { border-color: var(--c-line); color: var(--c-ink); background: var(--c-bg); }
+.btn:disabled {
+  background: var(--c-disabled-bg); border-color: var(--c-disabled-bg);
+  color: var(--c-muted); box-shadow: none;
+}
+.btn-back { margin-bottom: 12px; }
+
+/* ---------- Tabs ---------- */
+.menu-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 12px; margin: 16px 0 20px;
+}
+.tab {
+  min-height: 60px; padding: 8px 14px;
+  border-radius: var(--r-md); border: 2px solid var(--c-line-strong);
+  background: #fff; font-weight: 700; font-size: var(--fs-btn); color: var(--c-ink);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.tab.on {
+  background: var(--c-primary); border-color: var(--c-primary); color: #fff;
+  box-shadow: var(--shadow-btn);
+}
+
+/* ---------- Toolbar & Filter Pills ---------- */
+.toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.pills { display: flex; gap: 12px; flex-wrap: wrap; }
+.pill {
+  min-height: var(--tap); padding: 0 18px;
+  border-radius: var(--r-pill); border: 2px solid var(--c-line-strong);
+  background: #fff; color: var(--c-ink); font-weight: 600; font-size: 19px;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.pill.on {
+  background: var(--c-primary-dark); border-color: var(--c-primary-dark); color: #fff;
+}
+
+/* ---------- Panels & Cards ---------- */
+.panel {
+  background: var(--c-surface); border: 1px solid var(--c-line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-1);
+  padding: 20px 22px; margin-bottom: 20px;
+}
+.menu-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;
+}
+.item-card {
+  background: var(--c-surface); border: 2px solid var(--c-line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-1);
+  padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;
+}
+.item-card.paused { border-style: dashed; background: #fbfcfc; }
+.item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.item-name { font-family: var(--font-head); font-weight: 500; font-size: 24px; line-height: 1.25; }
+.item-price { font-size: var(--fs-val); font-weight: 700; color: var(--c-primary-dark); white-space: nowrap; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: var(--r-pill);
+  font-size: 16px; font-weight: 700; background: var(--c-bg); color: var(--c-ink);
+  border: 1px solid var(--c-line);
+}
+.badge-ok { background: var(--c-success-bg); color: var(--c-success); border-color: transparent; }
+.badge-warn { background: var(--c-warning-bg); color: var(--c-warning); border-color: transparent; }
+.badge-bad { background: var(--c-danger-bg); color: var(--c-danger); border-color: transparent; }
+.badge-brand { background: var(--c-primary-tint); color: var(--c-primary-dark); border-color: transparent; }
+
+.cost-mini {
+  background: var(--c-bg); border-radius: var(--r-sm); padding: 10px 14px;
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  font-size: 18px;
+}
+.card-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: auto; }
+.card-actions .btn { flex: 1; }
+
+/* ---------- List Rows (Categories, Variants, Recipes) ---------- */
+.list-stack { display: flex; flex-direction: column; gap: 12px; }
+.row-card {
+  background: var(--c-surface); border: 1px solid var(--c-line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-1);
+  padding: 16px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.row-grow { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 4px; }
+.row-title { font-family: var(--font-head); font-weight: 500; font-size: 22px; }
+.row-btns { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+/* ---------- Forms ---------- */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.field.full { grid-column: 1 / -1; }
+.input-box {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 60px; border: 2px solid var(--c-line-strong);
+  border-radius: var(--r-md); background: #fff; padding: 0 14px;
+}
+.input-box:focus-within { border-color: var(--c-primary-dark); outline: 3px solid var(--c-primary-tint); }
+.input-box input, .input-box select {
+  flex: 1; min-width: 0; min-height: 56px; border: 0; padding: 0;
+  background: transparent; font: inherit; font-size: var(--fs-btn); color: var(--c-ink);
+}
+.input-box input:focus-visible, .input-box select:focus-visible { outline: none; }
+.unit-tag { font-weight: 700; color: var(--c-muted); white-space: nowrap; }
+
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.opt {
+  min-height: var(--tap-main); padding: 10px 14px;
+  border-radius: var(--r-md); border: 2px solid var(--c-line-strong);
+  background: #fff; font-weight: 600; font-size: var(--fs-btn);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  color: var(--c-ink); text-align: center;
+}
+.opt.on { border-color: var(--c-primary); background: var(--c-primary-tint); color: var(--c-primary-dark); }
+
+/* Check cards for attaching modifier groups */
+.check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.check-card {
+  min-height: 68px; padding: 14px 16px;
+  border-radius: var(--r-md); border: 2px solid var(--c-line-strong);
+  background: #fff; display: flex; align-items: center; gap: 12px; text-align: left;
+}
+.check-card.on { border-color: var(--c-primary); background: var(--c-primary-tint); }
+.check-box {
+  width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--c-line-strong);
+  display: grid; place-items: center; flex: none; background: #fff;
+}
+.check-card.on .check-box { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+
+/* ---------- Cost & Margin Preview ---------- */
+.summary-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 16px;
+}
+.metric {
+  border-radius: var(--r-md); border: 2px solid var(--c-line);
+  background: var(--c-bg); padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.metric-label { font-size: 18px; color: var(--c-muted); font-weight: 600; }
+.metric-val { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.metric.ok { background: var(--c-success-bg); border-color: transparent; color: var(--c-success); }
+.metric.ok .metric-label { color: var(--c-success); }
+.metric.warn { background: var(--c-warning-bg); border-color: transparent; color: var(--c-warning); }
+.metric.warn .metric-label { color: var(--c-warning); }
+.metric.bad { background: var(--c-danger-bg); border-color: transparent; color: var(--c-danger); }
+.metric.bad .metric-label { color: var(--c-danger); }
+
+.seg {
+  display: inline-flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+}
+.seg button {
+  min-height: var(--tap); padding: 0 18px; border-radius: var(--r-md);
+  border: 2px solid var(--c-line-strong); background: #fff; font-weight: 700; color: var(--c-ink);
+}
+.seg button.on { background: var(--c-primary-dark); border-color: var(--c-primary-dark); color: #fff; }
+
+/* ---------- Footer Bar in Editor ---------- */
+.editor-foot {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 16px; flex-wrap: wrap; margin-top: 24px; padding-top: 16px;
+  border-top: 2px solid var(--c-line);
+}
+.editor-foot-right { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- Dialog & Toast ---------- */
+.overlay {
+  position: fixed; inset: 0; background: rgba(21, 40, 44, 0.55);
+  display: grid; place-items: center; padding: 20px; z-index: 40;
+}
+.dialog {
+  width: min(100%, 580px); max-height: 92vh; overflow-y: auto;
+  background: var(--c-surface); border-radius: var(--r-dialog);
+  padding: 26px; box-shadow: var(--shadow-2);
+}
+.dialog h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.dialog-foot { display: flex; gap: 12px; margin-top: 22px; }
+.dialog-foot .btn { flex: 1; min-height: var(--tap-main); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  width: min(calc(100% - 32px), 520px);
+  background: var(--c-ink); color: #fff; border-radius: var(--r-md);
+  padding: 14px 20px; font-weight: 700; font-size: 19px;
+  display: flex; align-items: center; gap: 10px;
+  z-index: 50; box-shadow: var(--shadow-2);
+}
+.error-msg { color: var(--c-danger); font-weight: 700; margin-top: 6px; }
+.empty { text-align: center; padding: 28px 16px; }
+
+/* ---------- Responsive: Portrait Tablet (<= 820px) ---------- */
+@media (max-width: 820px) {
+  .content { padding: 16px 16px 60px; }
+  .menu-tabs { grid-template-columns: repeat(2, 1fr); }
+  .menu-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: 1fr; }
+  .check-grid { grid-template-columns: 1fr; }
+  .summary-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- StatusBar matching app/src/components/StatusBar.tsx -->
+  <header class="sbar">
+    <div class="sb-brand">
+      <div class="sb-mark">H</div>
+      <span>POS-HOM</span>
+    </div>
+    <span class="chip">เครื่อง A</span>
+    <div class="sb-chips">
+      <button type="button" id="btnNet" class="chip chip-ok chip-btn" onclick="toggleNet()">
+        <span id="netLabel">ออนไลน์</span>
+      </button>
+    </div>
+    <div class="sb-spacer"></div>
+    <div class="sb-user">
+      <div class="sb-who">
+        <span>คุณสมชาย</span>
+        <small>เจ้าของร้าน</small>
+      </div>
+      <div class="avatar-sm">ส</div>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="page" id="app"></div>
+  </main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+
+<script>
+// ---------- Money helpers (satang integer math, Rule 8) ----------
+function toSatang(bahtVal) {
+  const n = Number(bahtVal);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100);
+}
+function fmtBaht(satang) {
+  const sign = satang < 0 ? '-' : '';
+  const abs = Math.abs(satang);
+  const baht = Math.floor(abs / 100);
+  const st = abs % 100;
+  return sign + '฿' + baht.toLocaleString('th-TH') + (st > 0 ? '.' + String(st).padStart(2, '0') : '');
+}
+function fmtBahtDec(satang) {
+  const sign = satang < 0 ? '-' : '';
+  const abs = Math.abs(satang);
+  const baht = Math.floor(abs / 100);
+  const st = abs % 100;
+  return sign + '฿' + baht.toLocaleString('th-TH') + '.' + String(st).padStart(2, '0');
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------- Initial Seed Data (matches supabase/seed.sql) ----------
+let nextId = 100;
+const uid = (p) => p + '_' + (++nextId);
+
+const state = {
+  online: true,
+  pendingSync: 0,
+  tab: 'items', // items | categories | modifiers | recipes
+  catFilter: 'all',
+  editingItemId: null, // null = list view, 'new' or id = editor view
+  recipeVariantScope: 'base', // 'base' or variantId
+  draftItem: null,
+
+  stockItems: [
+    { id: 's_bean', name: 'เมล็ดกาแฟ', unit: 'g', avgCostSatang: 80 },      // ฿0.80/g
+    { id: 's_milk', name: 'นมวัว', unit: 'ml', avgCostSatang: 5 },          // ฿0.05/ml
+    { id: 's_oat',  name: 'นมโอ๊ต', unit: 'ml', avgCostSatang: 10 },        // ฿0.10/ml
+    { id: 's_ice',  name: 'น้ำแข็ง', unit: 'g', avgCostSatang: 1 },         // ฿0.01/g
+    { id: 's_rice', name: 'ข้าวสวย', unit: 'g', avgCostSatang: 3 },         // ฿0.03/g
+    { id: 's_pork', name: 'หมูสับ', unit: 'g', avgCostSatang: 18 },         // ฿0.18/g
+    { id: 's_cake', name: 'ชีสเค้ก (ชิ้น)', unit: 'ชิ้น', avgCostSatang: 3500 } // ฿35.00/ชิ้น
+  ],
+
+  categories: [
+    { id: 'c_coffee', name: 'กาแฟ', sortOrder: 1, deletedAt: null },
+    { id: 'c_food',   name: 'อาหารจานเดียว', sortOrder: 2, deletedAt: null },
+    { id: 'c_bakery', name: 'เบเกอรี่', sortOrder: 3, deletedAt: null }
+  ],
+
+  menuItems: [
+    {
+      id: 'm_latte', categoryId: 'c_coffee', name: 'ลาเต้', kind: 'made',
+      retailStockItemId: null, basePriceSatang: 5500, active: true, deletedAt: null,
+      variants: [
+        { id: 'v_hot',  name: 'ร้อน', priceDeltaSatang: 0,   active: true, deletedAt: null },
+        { id: 'v_iced', name: 'เย็น', priceDeltaSatang: 500, active: true, deletedAt: null }
+      ],
+      modifierGroupIds: ['g_milk', 'g_top'],
+      recipes: [
+        { id: 'r_1', variantId: null,    stockItemId: 's_bean', qty: 18 },
+        { id: 'r_2', variantId: null,    stockItemId: 's_milk', qty: 150 },
+        { id: 'r_3', variantId: 'v_iced', stockItemId: 's_ice', qty: 100 }
+      ]
+    },
+    {
+      id: 'm_pad', categoryId: 'c_food', name: 'กะเพราหมูสับ', kind: 'made',
+      retailStockItemId: null, basePriceSatang: 6000, active: true, deletedAt: null,
+      variants: [],
+      modifierGroupIds: [],
+      recipes: [
+        { id: 'r_4', variantId: null, stockItemId: 's_rice', qty: 200 },
+        { id: 'r_5', variantId: null, stockItemId: 's_pork', qty: 80 }
+      ]
+    },
+    {
+      id: 'm_cake', categoryId: 'c_bakery', name: 'ชีสเค้ก', kind: 'retail',
+      retailStockItemId: 's_cake', basePriceSatang: 8500, active: true, deletedAt: null,
+      variants: [],
+      modifierGroupIds: [],
+      recipes: []
+    }
+  ],
+
+  modifierGroups: [
+    {
+      id: 'g_milk', name: 'ชนิดนม', minSelect: 0, maxSelect: 1, deletedAt: null,
+      modifiers: [
+        {
+          id: 'mod_oat', name: 'นมโอ๊ต', priceDeltaSatang: 1000, active: true, deletedAt: null,
+          effects: [
+            { id: 'ef_1', stockItemId: 's_milk', qty: -150 },
+            { id: 'ef_2', stockItemId: 's_oat',  qty: 150 }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'g_top', name: 'ท็อปปิ้ง', minSelect: 0, maxSelect: 3, deletedAt: null,
+      modifiers: [
+        {
+          id: 'mod_shot', name: 'เพิ่มช็อตกาแฟ', priceDeltaSatang: 1500, active: true, deletedAt: null,
+          effects: [
+            { id: 'ef_3', stockItemId: 's_bean', qty: 9 }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+// ---------- Helpers ----------
+function activeCategories() {
+  return state.categories.filter(c => !c.deletedAt).sort((a, b) => a.sortOrder - b.sortOrder);
+}
+function activeItems() {
+  return state.menuItems.filter(m => !m.deletedAt);
+}
+function activeGroups() {
+  return state.modifierGroups.filter(g => !g.deletedAt);
+}
+function getStock(id) {
+  return state.stockItems.find(s => s.id === id);
+}
+function getCategoryName(id) {
+  const c = state.categories.find(x => x.id === id && !x.deletedAt);
+  return c ? c.name : 'ยังไม่จัดหมวด';
+}
+
+function calcItemCostSatang(item, variantId = null) {
+  if (item.kind === 'retail') {
+    const s = getStock(item.retailStockItemId);
+    return s ? s.avgCostSatang : 0;
+  }
+  const rows = item.recipes.filter(r => r.variantId === null || (variantId && r.variantId === variantId));
+  return rows.reduce((sum, r) => {
+    const s = getStock(r.stockItemId);
+    return sum + (s ? Math.round(r.qty * s.avgCostSatang) : 0);
+  }, 0);
+}
+
+function marginClass(priceSatang, costSatang) {
+  if (priceSatang <= 0) return 'bad';
+  const pct = Math.round(((priceSatang - costSatang) / priceSatang) * 100);
+  if (pct >= 50) return 'ok';
+  if (pct >= 30) return 'warn';
+  return 'bad';
+}
+
+function markSaved(msg) {
+  if (!state.online) state.pendingSync += 1;
+  updateNetChip();
+  showToast(state.online ? msg : msg + ' (รอส่งเมื่อมีเน็ต)');
+}
+
+function toggleNet() {
+  state.online = !state.online;
+  if (state.online && state.pendingSync > 0) {
+    const n = state.pendingSync;
+    state.pendingSync = 0;
+    showToast(`เชื่อมต่อเน็ตแล้ว ส่งข้อมูล ${n} รายการเรียบร้อย`);
+  }
+  updateNetChip();
+}
+
+function updateNetChip() {
+  const btn = document.getElementById('btnNet');
+  const lbl = document.getElementById('netLabel');
+  if (state.online) {
+    btn.className = 'chip chip-ok chip-btn';
+    lbl.textContent = 'ออนไลน์ (แตะเพื่อจำลองออฟไลน์)';
+  } else {
+    btn.className = 'chip chip-warn chip-btn';
+    lbl.textContent = state.pendingSync > 0
+      ? `ไม่มีเน็ต · รอส่ง ${state.pendingSync} รายการ`
+      : 'ไม่มีเน็ต (แตะเพื่อกลับมาออนไลน์)';
+  }
+}
+
+let toastTimer;
+function showToast(text) {
+  const root = document.getElementById('toastRoot');
+  root.innerHTML = `<div class="toast" role="status">✓ ${esc(text)}</div>`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { root.innerHTML = ''; }, 2800);
+}
+
+function closeModal() {
+  document.getElementById('modalRoot').innerHTML = '';
+}
+
+function openConfirm({ title, body, confirmText = 'ยืนยันการลบ', onConfirm }) {
+  window.__confirmCb = () => { closeModal(); onConfirm(); };
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="overlay" onclick="if(event.target===this)closeModal()">
+      <div class="dialog" role="dialog" aria-modal="true">
+        <h2 style="color:var(--c-danger)">⚠ ${esc(title)}</h2>
+        <p style="font-size:20px;line-height:1.5">${esc(body)}</p>
+        <div class="dialog-foot">
+          <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-danger" onclick="window.__confirmCb()">${esc(confirmText)}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ---------- Main Render ----------
+function render() {
+  const app = document.getElementById('app');
+  if (state.editingItemId !== null) {
+    app.innerHTML = renderItemEditor();
+    return;
+  }
+
+  let bodyHtml = '';
+  if (state.tab === 'items') bodyHtml = renderItemsTab();
+  else if (state.tab === 'categories') bodyHtml = renderCategoriesTab();
+  else if (state.tab === 'modifiers') bodyHtml = renderModifiersTab();
+  else if (state.tab === 'recipes') bodyHtml = renderRecipesTab();
+
+  app.innerHTML = `
+    <button type="button" class="btn btn-back" onclick="showToast('ในแอปจริงปุ่มนี้จะกลับไปหน้าหลัก')">← กลับหน้าหลัก</button>
+    <h1>จัดการเมนู</h1>
+    <p class="muted">ตั้งค่าราคา หมวดหมู่ ตัวเลือกเสริม และสูตรตัดสต็อก (เฉพาะเจ้าของร้าน)</p>
+    <div class="menu-tabs" role="tablist">
+      <button type="button" class="tab ${state.tab==='items'?'on':''}" onclick="setTab('items')">📋 รายการเมนู</button>
+      <button type="button" class="tab ${state.tab==='categories'?'on':''}" onclick="setTab('categories')">🗂 หมวดหมู่</button>
+      <button type="button" class="tab ${state.tab==='modifiers'?'on':''}" onclick="setTab('modifiers')">✨ ตัวเลือกเสริม</button>
+      <button type="button" class="tab ${state.tab==='recipes'?'on':''}" onclick="setTab('recipes')">🧮 สูตรและต้นทุน</button>
+    </div>
+    ${bodyHtml}
+  `;
+}
+
+function setTab(t) {
+  state.tab = t;
+  render();
+}
+
+// ---------- TAB 1: MENU ITEMS ----------
+function renderItemsTab() {
+  const cats = activeCategories();
+  const items = activeItems();
+  const hasUncat = items.some(m => !m.categoryId || !cats.find(c => c.id === m.categoryId));
+  const filtered = items.filter(m => {
+    if (state.catFilter === 'all') return true;
+    if (state.catFilter === 'uncat') return !m.categoryId || !cats.find(c => c.id === m.categoryId);
+    return m.categoryId === state.catFilter;
+  });
+
+  const filterHtml = `
+    <div class="pills">
+      <button type="button" class="pill ${state.catFilter==='all'?'on':''}" onclick="setCatFilter('all')">ทั้งหมด (${items.length})</button>
+      ${cats.map(c => {
+        const cnt = items.filter(m => m.categoryId === c.id).length;
+        return `<button type="button" class="pill ${state.catFilter===c.id?'on':''}" onclick="setCatFilter('${c.id}')">${esc(c.name)} (${cnt})</button>`;
+      }).join('')}
+      ${hasUncat ? `<button type="button" class="pill ${state.catFilter==='uncat'?'on':''}" onclick="setCatFilter('uncat')">ยังไม่จัดหมวด</button>` : ''}
+    </div>
+  `;
+
+  const cardsHtml = filtered.length === 0 ? `
+    <div class="panel empty">
+      <h2>ยังไม่มีรายการเมนูในหมวดนี้</h2>
+      <p class="muted">กดปุ่มด้านล่างเพื่อเพิ่มเมนูใหม่ พร้อมตั้งราคาและสูตรตัดสต็อก</p>
+      <button type="button" class="btn btn-primary" onclick="openNewItem()">+ เพิ่มเมนูใหม่</button>
+    </div>
+  ` : `
+    <div class="menu-grid">
+      ${filtered.map(m => {
+        const activeVars = m.variants.filter(v => !v.deletedAt && v.active);
+        let priceText = fmtBaht(m.basePriceSatang);
+        if (activeVars.length > 0) {
+          const prices = activeVars.map(v => m.basePriceSatang + v.priceDeltaSatang);
+          const minP = Math.min(...prices), maxP = Math.max(...prices);
+          priceText = minP === maxP ? fmtBaht(minP) : `${fmtBaht(minP)} – ${fmtBaht(maxP)}`;
+        }
+        const cost = calcItemCostSatang(m, null);
+        const profit = m.basePriceSatang - cost;
+        const pct = m.basePriceSatang > 0 ? Math.round((profit / m.basePriceSatang) * 100) : 0;
+        const hasRecipe = m.kind === 'retail' || m.recipes.length > 0;
+
+        return `
+          <div class="item-card ${m.active ? '' : 'paused'}">
+            <div class="item-top">
+              <div>
+                <div class="item-name">${esc(m.name)}</div>
+                <div class="badges" style="margin-top:6px">
+                  <span class="badge">${esc(getCategoryName(m.categoryId))}</span>
+                  <span class="badge badge-brand">${m.kind === 'made' ? 'ทำเอง' : 'ขายปลีก'}</span>
+                  <span class="badge ${m.active ? 'badge-ok' : 'badge-warn'}">${m.active ? '● เปิดขาย' : '⏸ หยุดขายชั่วคราว'}</span>
+                </div>
+              </div>
+              <div class="item-price num">${priceText}</div>
+            </div>
+            <div class="cost-mini num">
+              ${hasRecipe
+                ? `<span>ต้นทุน ${fmtBahtDec(cost)}</span><strong style="color:var(--c-${marginClass(m.basePriceSatang, cost)==='ok'?'success':marginClass(m.basePriceSatang, cost)==='warn'?'warning':'danger'})">กำไร ${fmtBahtDec(profit)} (${pct}%)</strong>`
+                : `<span style="color:var(--c-warning);font-weight:700">⚠ ยังไม่ตั้งสูตรตัดสต็อก</span>`}
+            </div>
+            <div class="card-actions">
+              <button type="button" class="btn btn-soft" onclick="toggleItemActive('${m.id}')">
+                ${m.active ? '⏸ หยุดขาย' : '▶ เปิดขาย'}
+              </button>
+              <button type="button" class="btn" onclick="openEditItem('${m.id}')">✎ แก้ไข</button>
+            </div>
+          </div>`;
+      }).join('')}
+    </div>
+  `;
+
+  return `
+    <div class="toolbar">
+      ${filterHtml}
+      <button type="button" class="btn btn-primary" onclick="openNewItem()">+ เพิ่มเมนูใหม่</button>
+    </div>
+    ${cardsHtml}
+  `;
+}
+
+function setCatFilter(id) { state.catFilter = id; render(); }
+
+function toggleItemActive(id) {
+  const m = state.menuItems.find(x => x.id === id);
+  if (!m) return;
+  m.active = !m.active;
+  markSaved(m.active ? `เปิดขาย "${m.name}" แล้ว` : `หยุดขาย "${m.name}" ชั่วคราวแล้ว`);
+  render();
+}
+
+// ---------- TAB 2: CATEGORIES ----------
+function renderCategoriesTab() {
+  const cats = activeCategories();
+  const items = activeItems();
+  return `
+    <div class="toolbar">
+      <h2 style="margin:0">หมวดหมู่ทั้งหมด (${cats.length})</h2>
+      <button type="button" class="btn btn-primary" onclick="openCategoryModal(null)">+ เพิ่มหมวดหมู่</button>
+    </div>
+    ${cats.length === 0 ? `
+      <div class="panel empty">
+        <h2>ยังไม่มีหมวดหมู่</h2>
+        <p class="muted">เพิ่มหมวดหมู่ เช่น กาแฟ อาหารจานเดียว เพื่อจัดกลุ่มเมนูให้หาง่าย</p>
+        <button type="button" class="btn btn-primary" onclick="openCategoryModal(null)">+ เพิ่มหมวดหมู่แรก</button>
+      </div>
+    ` : `
+      <div class="list-stack">
+        ${cats.map((c, idx) => {
+          const count = items.filter(m => m.categoryId === c.id).length;
+          return `
+            <div class="row-card">
+              <span class="badge num" style="font-size:20px;padding:6px 14px">${idx + 1}</span>
+              <div class="row-grow">
+                <div class="row-title">${esc(c.name)}</div>
+                <div class="muted">${count} เมนูในหมวดนี้</div>
+              </div>
+              <div class="row-btns">
+                <button type="button" class="btn btn-soft" ${idx === 0 ? 'disabled' : ''} onclick="moveCategory('${c.id}', -1)">↑ ขึ้น</button>
+                <button type="button" class="btn btn-soft" ${idx === cats.length - 1 ? 'disabled' : ''} onclick="moveCategory('${c.id}', 1)">↓ ลง</button>
+                <button type="button" class="btn" onclick="openCategoryModal('${c.id}')">✎ แก้ชื่อ</button>
+                <button type="button" class="btn btn-danger-outline" onclick="confirmDeleteCategory('${c.id}')">🗑 ลบ</button>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>
+    `}
+  `;
+}
+
+function moveCategory(id, dir) {
+  const cats = activeCategories();
+  const idx = cats.findIndex(c => c.id === id);
+  const target = idx + dir;
+  if (idx < 0 || target < 0 || target >= cats.length) return;
+  const tmp = cats[idx].sortOrder;
+  cats[idx].sortOrder = cats[target].sortOrder;
+  cats[target].sortOrder = tmp;
+  markSaved('เปลี่ยนลำดับหมวดหมู่แล้ว');
+  render();
+}
+
+function openCategoryModal(id) {
+  const existing = id ? state.categories.find(c => c.id === id) : null;
+  window.__saveCat = () => {
+    const val = document.getElementById('catNameInput').value.trim();
+    const err = document.getElementById('catErr');
+    if (!val) { err.textContent = 'กรุณาใส่ชื่อหมวดหมู่'; return; }
+    const dup = activeCategories().find(c => c.name === val && c.id !== id);
+    if (dup) { err.textContent = 'มีหมวดหมู่ชื่อนี้อยู่แล้ว กรุณาใช้ชื่ออื่น'; return; }
+    if (existing) {
+      existing.name = val;
+      markSaved('แก้ชื่อหมวดหมู่เรียบร้อย');
+    } else {
+      const maxOrder = activeCategories().reduce((m, c) => Math.max(m, c.sortOrder), 0);
+      state.categories.push({ id: uid('c'), name: val, sortOrder: maxOrder + 1, deletedAt: null });
+      markSaved('เพิ่มหมวดหมู่เรียบร้อย');
+    }
+    closeModal();
+    render();
+  };
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="overlay" onclick="if(event.target===this)closeModal()">
+      <div class="dialog">
+        <h2>${existing ? 'แก้ชื่อหมวดหมู่' : 'เพิ่มหมวดหมู่ใหม่'}</h2>
+        <div class="field" style="margin-top:14px">
+          <label for="catNameInput">ชื่อหมวดหมู่</label>
+          <div class="input-box"><input id="catNameInput" type="text" placeholder="เช่น กาแฟ, อาหารจานเดียว" value="${esc(existing ? existing.name : '')}" /></div>
+          <div id="catErr" class="error-msg"></div>
+        </div>
+        <div class="dialog-foot">
+          <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="window.__saveCat()">บันทึก</button>
+        </div>
+      </div>
+    </div>`;
+  setTimeout(() => document.getElementById('catNameInput')?.focus(), 50);
+}
+
+function confirmDeleteCategory(id) {
+  const c = state.categories.find(x => x.id === id);
+  if (!c) return;
+  const cnt = activeItems().filter(m => m.categoryId === id).length;
+  const body = cnt > 0
+    ? `หมวดนี้มีเมนูอยู่ ${cnt} รายการ เมนูเหล่านี้จะไม่ถูกลบ แต่จะย้ายไปอยู่ที่ "ยังไม่จัดหมวด"`
+    : 'หมวดหมู่นี้จะถูกลบออกจากรายการ';
+  openConfirm({
+    title: `ยืนยันการลบหมวดหมู่ "${c.name}"?`,
+    body,
+    onConfirm: () => {
+      c.deletedAt = new Date().toISOString();
+      state.menuItems.forEach(m => { if (m.categoryId === id) m.categoryId = null; });
+      if (state.catFilter === id) state.catFilter = 'all';
+      markSaved(`ลบหมวดหมู่ "${c.name}" แล้ว`);
+      render();
+    }
+  });
+}
+
+// ---------- TAB 3: MODIFIERS ----------
+function renderModifiersTab() {
+  const groups = activeGroups();
+  return `
+    <div class="toolbar">
+      <h2 style="margin:0">กลุ่มตัวเลือกเสริม (${groups.length})</h2>
+      <button type="button" class="btn btn-primary" onclick="openGroupModal(null)">+ เพิ่มกลุ่มตัวเลือก</button>
+    </div>
+    ${groups.length === 0 ? `
+      <div class="panel empty">
+        <h2>ยังไม่มีตัวเลือกเสริม</h2>
+        <p class="muted">สร้างกลุ่มตัวเลือก เช่น ชนิดนม ท็อปปิ้ง เพื่อใช้ร่วมกันได้หลายเมนู</p>
+        <button type="button" class="btn btn-primary" onclick="openGroupModal(null)">+ เพิ่มกลุ่มตัวเลือกแรก</button>
+      </div>
+    ` : groups.map(g => {
+      const mods = g.modifiers.filter(m => !m.deletedAt);
+      const attachedCount = activeItems().filter(it => it.modifierGroupIds.includes(g.id)).length;
+      return `
+        <div class="panel">
+          <div class="toolbar" style="margin-bottom:12px">
+            <div>
+              <h2 style="margin:0 0 6px">${esc(g.name)}</h2>
+              <div class="badges">
+                <span class="badge ${g.minSelect >= 1 ? 'badge-warn' : ''}">${g.minSelect >= 1 ? 'บังคับเลือก' : 'ไม่บังคับ'}</span>
+                <span class="badge badge-brand">เลือกได้สูงสุด ${g.maxSelect} อย่าง</span>
+                <span class="badge">ใช้กับ ${attachedCount} เมนู</span>
+              </div>
+            </div>
+            <div class="row-btns">
+              <button type="button" class="btn" onclick="openGroupModal('${g.id}')">✎ แก้กลุ่ม</button>
+              <button type="button" class="btn btn-danger-outline" onclick="confirmDeleteGroup('${g.id}')">🗑 ลบกลุ่ม</button>
+            </div>
+          </div>
+
+          <div class="list-stack" style="margin-bottom:14px">
+            ${mods.length === 0 ? `<p class="muted">ยังไม่มีตัวเลือกในกลุ่มนี้</p>` : mods.map(mod => {
+              const efBadges = mod.effects.map(ef => {
+                const s = getStock(ef.stockItemId);
+                if (!s) return '';
+                const isMinus = ef.qty < 0;
+                return `<span class="badge ${isMinus ? 'badge-warn' : 'badge-ok'} num">${isMinus ? 'ลด' : 'เพิ่ม'} ${esc(s.name)} ${Math.abs(ef.qty)} ${esc(s.unit)}</span>`;
+              }).join(' ');
+              return `
+                <div class="row-card" style="background:var(--c-bg);box-shadow:none">
+                  <div class="row-grow">
+                    <div class="row-title">${esc(mod.name)} <span class="num" style="color:var(--c-primary-dark);margin-left:8px">${mod.priceDeltaSatang > 0 ? '+' + fmtBaht(mod.priceDeltaSatang) : '+฿0'}</span></div>
+                    <div class="badges" style="margin-top:4px">
+                      ${efBadges || '<span class="muted" style="font-size:16px">ไม่มีผลต่อสต็อกวัตถุดิบ</span>'}
+                    </div>
+                  </div>
+                  <div class="row-btns">
+                    <button type="button" class="btn" onclick="openModifierModal('${g.id}','${mod.id}')">✎ แก้ไข</button>
+                    <button type="button" class="btn btn-danger-outline" onclick="confirmDeleteModifier('${g.id}','${mod.id}')">🗑 ลบ</button>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+
+          <button type="button" class="btn" onclick="openModifierModal('${g.id}', null)">+ เพิ่มตัวเลือกในกลุ่ม "${esc(g.name)}"</button>
+        </div>`;
+    }).join('')}
+  `;
+}
+
+function openGroupModal(groupId) {
+  const g = groupId ? state.modifierGroups.find(x => x.id === groupId) : null;
+  let req = g ? g.minSelect >= 1 : false;
+  let maxSel = g ? g.maxSelect : 1;
+
+  function renderDialog() {
+    window.__setReq = (v) => { req = v; renderDialog(); };
+    window.__chgMax = (d) => { maxSel = Math.max(1, maxSel + d); renderDialog(); };
+    window.__saveGrp = () => {
+      const name = document.getElementById('grpName').value.trim();
+      if (!name) { document.getElementById('grpErr').textContent = 'กรุณาใส่ชื่อกลุ่มตัวเลือก เช่น ชนิดนม'; return; }
+      if (g) {
+        g.name = name; g.minSelect = req ? 1 : 0; g.maxSelect = maxSel;
+        markSaved('บันทึกกลุ่มตัวเลือกแล้ว');
+      } else {
+        state.modifierGroups.push({ id: uid('g'), name, minSelect: req ? 1 : 0, maxSelect: maxSel, deletedAt: null, modifiers: [] });
+        markSaved('เพิ่มกลุ่มตัวเลือกแล้ว');
+      }
+      closeModal(); render();
+    };
+    const curName = document.getElementById('grpName')?.value ?? (g ? g.name : '');
+    document.getElementById('modalRoot').innerHTML = `
+      <div class="overlay" onclick="if(event.target===this)closeModal()">
+        <div class="dialog">
+          <h2>${g ? 'แก้ไขกลุ่มตัวเลือก' : 'เพิ่มกลุ่มตัวเลือกใหม่'}</h2>
+          <div class="field" style="margin-top:12px">
+            <label for="grpName">ชื่อกลุ่มตัวเลือก</label>
+            <div class="input-box"><input id="grpName" type="text" placeholder="เช่น ชนิดนม, ท็อปปิ้ง, ความหวาน" value="${esc(curName)}" /></div>
+            <div id="grpErr" class="error-msg"></div>
+          </div>
+          <div class="field" style="margin-top:14px">
+            <label>การบังคับเลือก</label>
+            <div class="choice">
+              <button type="button" class="opt ${!req?'on':''}" onclick="window.__setReq(false)">ไม่บังคับเลือก</button>
+              <button type="button" class="opt ${req?'on':''}" onclick="window.__setReq(true)">บังคับเลือกอย่างน้อย 1 อย่าง</button>
+            </div>
+          </div>
+          <div class="field" style="margin-top:14px">
+            <label>เลือกได้สูงสุดกี่อย่าง</label>
+            <div class="row-btns">
+              <button type="button" class="btn" onclick="window.__chgMax(-1)">−</button>
+              <span class="num" style="font-size:28px;font-weight:700;min-width:60px;text-align:center">${maxSel}</span>
+              <button type="button" class="btn" onclick="window.__chgMax(1)">+</button>
+              <span class="muted">อย่าง</span>
+            </div>
+          </div>
+          <div class="dialog-foot">
+            <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+            <button type="button" class="btn btn-primary" onclick="window.__saveGrp()">บันทึก</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  renderDialog();
+}
+
+function confirmDeleteGroup(groupId) {
+  const g = state.modifierGroups.find(x => x.id === groupId);
+  if (!g) return;
+  const cnt = activeItems().filter(it => it.modifierGroupIds.includes(groupId)).length;
+  openConfirm({
+    title: `ยืนยันการลบกลุ่ม "${g.name}"?`,
+    body: `ตัวเลือกทั้งหมดในกลุ่มนี้จะถูกถอดออกจากเมนูที่ผูกไว้ (${cnt} เมนู) แต่ประวัติบิลเก่ายังอยู่ครบ`,
+    onConfirm: () => {
+      g.deletedAt = new Date().toISOString();
+      state.menuItems.forEach(it => { it.modifierGroupIds = it.modifierGroupIds.filter(x => x !== groupId); });
+      markSaved(`ลบกลุ่ม "${g.name}" แล้ว`);
+      render();
+    }
+  });
+}
+
+function openModifierModal(groupId, modId) {
+  const g = state.modifierGroups.find(x => x.id === groupId);
+  const existing = modId ? g.modifiers.find(m => m.id === modId) : null;
+  let draftName = existing ? existing.name : '';
+  let draftDelta = existing ? (existing.priceDeltaSatang / 100) : 0;
+  let draftEffects = existing ? existing.effects.map(e => ({ ...e })) : [];
+  let newEfSign = 1; // 1 = เพิ่ม (+), -1 = ลด (-)
+  let newEfStock = state.stockItems[0].id;
+  let newEfQty = '';
+
+  function renderModDialog() {
+    window.__setEfSign = (s) => { syncInputs(); newEfSign = s; renderModDialog(); };
+    window.__addEf = () => {
+      syncInputs();
+      const q = Number(newEfQty);
+      if (!Number.isFinite(q) || q <= 0) {
+        document.getElementById('efErr').textContent = 'กรุณาใส่ปริมาณมากกว่า 0';
+        return;
+      }
+      draftEffects.push({ id: uid('ef'), stockItemId: newEfStock, qty: newEfSign * q });
+      newEfQty = '';
+      renderModDialog();
+    };
+    window.__rmEf = (idx) => { syncInputs(); draftEffects.splice(idx, 1); renderModDialog(); };
+    window.__saveMod = () => {
+      syncInputs();
+      if (!draftName.trim()) { document.getElementById('modErr').textContent = 'กรุณาใส่ชื่อตัวเลือก เช่น นมโอ๊ต'; return; }
+      const deltaSatang = toSatang(draftDelta);
+      if (existing) {
+        existing.name = draftName.trim();
+        existing.priceDeltaSatang = deltaSatang;
+        existing.effects = draftEffects;
+        markSaved('บันทึกตัวเลือกเรียบร้อย');
+      } else {
+        g.modifiers.push({
+          id: uid('mod'), name: draftName.trim(), priceDeltaSatang: deltaSatang,
+          active: true, deletedAt: null, effects: draftEffects
+        });
+        markSaved('เพิ่มตัวเลือกเรียบร้อย');
+      }
+      closeModal(); render();
+    };
+    function syncInputs() {
+      const nEl = document.getElementById('modName');
+      const pEl = document.getElementById('modDelta');
+      const sEl = document.getElementById('efStock');
+      const qEl = document.getElementById('efQty');
+      if (nEl) draftName = nEl.value;
+      if (pEl) draftDelta = pEl.value;
+      if (sEl) newEfStock = sEl.value;
+      if (qEl) newEfQty = qEl.value;
+    }
+
+    const selStock = getStock(newEfStock);
+    document.getElementById('modalRoot').innerHTML = `
+      <div class="overlay" onclick="if(event.target===this)closeModal()">
+        <div class="dialog">
+          <h2>${existing ? 'แก้ไขตัวเลือก' : 'เพิ่มตัวเลือกใหม่'} (${esc(g.name)})</h2>
+          <div class="form-grid" style="margin-top:12px">
+            <div class="field">
+              <label for="modName">ชื่อตัวเลือก</label>
+              <div class="input-box"><input id="modName" type="text" placeholder="เช่น นมโอ๊ต" value="${esc(draftName)}" /></div>
+            </div>
+            <div class="field">
+              <label for="modDelta">ราคาเพิ่ม (บาท)</label>
+              <div class="input-box"><input id="modDelta" type="number" inputmode="decimal" step="1" value="${esc(draftDelta)}" /><span class="unit-tag">บาท</span></div>
+            </div>
+          </div>
+          <div id="modErr" class="error-msg"></div>
+
+          <hr style="border:0;border-top:1px solid var(--c-line);margin:18px 0" />
+          <h3>ผลต่อสต็อกวัตถุดิบ (ถ้ามี)</h3>
+          <p class="muted" style="font-size:17px">เช่น เปลี่ยนเป็นนมโอ๊ต → ลด นมวัว 150 ml และ เพิ่ม นมโอ๊ต 150 ml</p>
+
+          <div class="list-stack" style="margin:10px 0 14px">
+            ${draftEffects.length === 0 ? `<div class="muted">ยังไม่ได้กำหนดผลต่อสต็อก</div>` : draftEffects.map((ef, idx) => {
+              const s = getStock(ef.stockItemId);
+              const isMinus = ef.qty < 0;
+              return `
+                <div class="row-card" style="padding:10px 14px;background:var(--c-bg);box-shadow:none">
+                  <span class="badge ${isMinus ? 'badge-warn' : 'badge-ok'}">${isMinus ? 'ลด (-)' : 'เพิ่ม (+)'}</span>
+                  <div class="row-grow"><strong>${esc(s?.name)} ${Math.abs(ef.qty)} ${esc(s?.unit)}</strong></div>
+                  <button type="button" class="btn btn-danger-outline" onclick="window.__rmEf(${idx})">ลบ</button>
+                </div>`;
+            }).join('')}
+          </div>
+
+          <div style="background:var(--c-bg);padding:14px;border-radius:var(--r-md)">
+            <div class="choice" style="margin-bottom:10px">
+              <button type="button" class="opt ${newEfSign===1?'on':''}" onclick="window.__setEfSign(1)">+ เพิ่มวัตถุดิบ</button>
+              <button type="button" class="opt ${newEfSign===-1?'on':''}" onclick="window.__setEfSign(-1)">− ลดวัตถุดิบ</button>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="efStock">วัตถุดิบ</label>
+                <div class="input-box">
+                  <select id="efStock" onchange="document.getElementById('efUnitLbl').textContent=getStock(this.value).unit">
+                    ${state.stockItems.map(s => `<option value="${s.id}" ${s.id===newEfStock?'selected':''}>${esc(s.name)} (${esc(s.unit)})</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="efQty">ปริมาณ</label>
+                <div class="input-box">
+                  <input id="efQty" type="number" inputmode="decimal" placeholder="เช่น 150" value="${esc(newEfQty)}" />
+                  <span id="efUnitLbl" class="unit-tag">${esc(selStock?.unit)}</span>
+                </div>
+              </div>
+            </div>
+            <div id="efErr" class="error-msg"></div>
+            <button type="button" class="btn" style="margin-top:10px;width:100%" onclick="window.__addEf()">+ เพิ่มรายการผลต่อสต็อกนี้</button>
+          </div>
+
+          <div class="dialog-foot">
+            <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+            <button type="button" class="btn btn-primary" onclick="window.__saveMod()">บันทึกตัวเลือก</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  renderModDialog();
+}
+
+function confirmDeleteModifier(groupId, modId) {
+  const g = state.modifierGroups.find(x => x.id === groupId);
+  const m = g?.modifiers.find(x => x.id === modId);
+  if (!m) return;
+  openConfirm({
+    title: `ยืนยันการลบตัวเลือก "${m.name}"?`,
+    body: 'ตัวเลือกนี้และผลต่อสต็อกของตัวเลือกนี้จะถูกลบออก',
+    onConfirm: () => {
+      m.deletedAt = new Date().toISOString();
+      markSaved(`ลบตัวเลือก "${m.name}" แล้ว`);
+      render();
+    }
+  });
+}
+
+// ---------- TAB 4: RECIPES & COST OVERVIEW ----------
+function renderRecipesTab() {
+  const items = activeItems();
+  return `
+    <div class="toolbar">
+      <div>
+        <h2 style="margin:0">สรุปสูตร ต้นทุน และกำไรต่อเมนู</h2>
+        <p class="muted" style="margin:4px 0 0">คำนวณจากต้นทุนเฉลี่ยล่าสุดของวัตถุดิบในสต็อก</p>
+      </div>
+    </div>
+    <div class="list-stack">
+      ${items.map(m => {
+        const cost = calcItemCostSatang(m, null);
+        const profit = m.basePriceSatang - cost;
+        const pct = m.basePriceSatang > 0 ? Math.round((profit / m.basePriceSatang) * 100) : 0;
+        const cls = marginClass(m.basePriceSatang, cost);
+        const noRecipe = m.kind === 'made' && m.recipes.length === 0;
+        return `
+          <div class="row-card">
+            <div class="row-grow">
+              <div class="row-title">${esc(m.name)}</div>
+              <div class="badges">
+                <span class="badge">${esc(getCategoryName(m.categoryId))}</span>
+                <span class="badge badge-brand">${m.kind === 'made' ? `ทำเอง · ${m.recipes.length} วัตถุดิบ` : 'ขายปลีก (ตัดเป็นชิ้น)'}</span>
+                ${noRecipe ? `<span class="badge badge-warn">⚠ ยังไม่ตั้งสูตร</span>` : ''}
+                ${!noRecipe && cls === 'bad' ? `<span class="badge badge-bad">กำไรน้อย</span>` : ''}
+              </div>
+            </div>
+            <div class="num" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+              <div><div class="muted" style="font-size:16px">ราคาขาย</div><strong style="font-size:22px">${fmtBahtDec(m.basePriceSatang)}</strong></div>
+              <div><div class="muted" style="font-size:16px">ต้นทุน</div><strong style="font-size:22px">${fmtBahtDec(cost)}</strong></div>
+              <div><div class="muted" style="font-size:16px">กำไรขั้นต้น</div><strong style="font-size:22px;color:var(--c-${cls==='ok'?'success':cls==='warn'?'warning':'danger'})">${fmtBahtDec(profit)} (${pct}%)</strong></div>
+            </div>
+            <button type="button" class="btn" onclick="openEditItem('${m.id}', true)">🧮 แก้สูตร</button>
+          </div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+// ---------- MENU ITEM EDITOR (FULL PAGE) ----------
+function openNewItem() {
+  const firstCat = activeCategories()[0]?.id ?? null;
+  state.editingItemId = 'new';
+  state.recipeVariantScope = 'base';
+  state.draftItem = {
+    id: uid('m'), categoryId: firstCat, name: '', kind: 'made',
+    retailStockItemId: state.stockItems[state.stockItems.length - 1].id,
+    basePriceSatang: 0, active: true, deletedAt: null,
+    variants: [], modifierGroupIds: [], recipes: []
+  };
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function openEditItem(id, scrollToRecipe = false) {
+  const m = state.menuItems.find(x => x.id === id);
+  if (!m) return;
+  state.editingItemId = id;
+  state.recipeVariantScope = 'base';
+  state.draftItem = JSON.parse(JSON.stringify(m));
+  render();
+  if (scrollToRecipe) {
+    setTimeout(() => document.getElementById('recipeSection')?.scrollIntoView({ behavior: 'smooth' }), 60);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+}
+
+function syncDraftBasic() {
+  const d = state.draftItem;
+  if (!d) return;
+  const nm = document.getElementById('edName');
+  const cat = document.getElementById('edCat');
+  const price = document.getElementById('edPrice');
+  const ret = document.getElementById('edRetail');
+  if (nm) d.name = nm.value;
+  if (cat) d.categoryId = cat.value || null;
+  if (price) d.basePriceSatang = toSatang(price.value);
+  if (ret) d.retailStockItemId = ret.value;
+}
+
+function renderItemEditor() {
+  const d = state.draftItem;
+  const isNew = state.editingItemId === 'new';
+  const cats = activeCategories();
+  const groups = activeGroups();
+  const activeVars = d.variants.filter(v => !v.deletedAt);
+
+  // Recipe preview calculations
+  const scopeVar = state.recipeVariantScope === 'base' ? null : activeVars.find(v => v.id === state.recipeVariantScope);
+  const previewPrice = d.basePriceSatang + (scopeVar ? scopeVar.priceDeltaSatang : 0);
+  const previewCost = calcItemCostSatang(d, scopeVar ? scopeVar.id : null);
+  const previewProfit = previewPrice - previewCost;
+  const previewPct = previewPrice > 0 ? Math.round((previewProfit / previewPrice) * 100) : 0;
+  const mCls = marginClass(previewPrice, previewCost);
+
+  const scopedRecipes = d.recipes.filter(r =>
+    scopeVar ? r.variantId === scopeVar.id : r.variantId === null
+  );
+
+  return `
+    <button type="button" class="btn btn-back" onclick="cancelEditItem()">← กลับรายการเมนู</button>
+    <h1>${isNew ? 'เพิ่มเมนูใหม่' : 'แก้ไขเมนู: ' + esc(d.name || 'ไม่มีชื่อ')}</h1>
+
+    <!-- Section 1: Basic Info -->
+    <section class="panel">
+      <h2>1. ข้อมูลเมนูและราคา</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="edName">ชื่อเมนู</label>
+          <div class="input-box">
+            <input id="edName" type="text" placeholder="เช่น ลาเต้, กะเพราหมูสับ" value="${esc(d.name)}" oninput="state.draftItem.name=this.value" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="edCat">หมวดหมู่</label>
+          <div class="input-box">
+            <select id="edCat" onchange="state.draftItem.categoryId=this.value||null">
+              <option value="">ยังไม่จัดหมวด</option>
+              ${cats.map(c => `<option value="${c.id}" ${d.categoryId===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="field full">
+          <label>ประเภทเมนู</label>
+          <div class="choice">
+            <button type="button" class="opt ${d.kind==='made'?'on':''}" onclick="setDraftKind('made')">🍳 ทำเอง (ตัดสต็อกตามสูตร)</button>
+            <button type="button" class="opt ${d.kind==='retail'?'on':''}" onclick="setDraftKind('retail')">📦 ขายปลีก (ตัดสต็อกเป็นชิ้น)</button>
+          </div>
+        </div>
+
+        ${d.kind === 'retail' ? `
+          <div class="field full">
+            <label for="edRetail">สินค้าในสต็อกที่จะตัดเมื่อขาย</label>
+            <div class="input-box">
+              <select id="edRetail" onchange="state.draftItem.retailStockItemId=this.value;render()">
+                ${state.stockItems.map(s => `<option value="${s.id}" ${d.retailStockItemId===s.id?'selected':''}>${esc(s.name)} (หน่วย: ${esc(s.unit)} · ต้นทุน ${fmtBahtDec(s.avgCostSatang)})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="field">
+          <label for="edPrice">ราคาขายตั้งต้น (บาท)</label>
+          <div class="input-box">
+            <input id="edPrice" type="number" inputmode="decimal" min="0" step="0.5" value="${d.basePriceSatang / 100}" oninput="state.draftItem.basePriceSatang=toSatang(this.value)" onchange="render()" />
+            <span class="unit-tag">บาท</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>สถานะการขาย</label>
+          <div class="choice">
+            <button type="button" class="opt ${d.active?'on':''}" onclick="syncDraftBasic();state.draftItem.active=true;render()">● เปิดขาย</button>
+            <button type="button" class="opt ${!d.active?'on':''}" onclick="syncDraftBasic();state.draftItem.active=false;render()">⏸ หยุดขายชั่วคราว</button>
+          </div>
+        </div>
+      </div>
+      <div id="edErr" class="error-msg"></div>
+    </section>
+
+    <!-- Section 2: Variants -->
+    <section class="panel">
+      <div class="toolbar" style="margin-bottom:12px">
+        <div>
+          <h2 style="margin:0">2. ขนาด / แบบ (ถ้ามี)</h2>
+          <p class="muted" style="margin:2px 0 0">เช่น ร้อน / เย็น / ปั่น หรือ ธรรมดา / พิเศษ</p>
+        </div>
+        <button type="button" class="btn" onclick="openVariantModal(null)">+ เพิ่มขนาด / แบบ</button>
+      </div>
+      ${activeVars.length === 0 ? `
+        <p class="muted">ยังไม่มีขนาดหรือแบบให้เลือก (ถ้าเมนูนี้มีราคาเดียว ไม่ต้องเพิ่มก็ได้)</p>
+      ` : `
+        <div class="list-stack">
+          ${activeVars.map(v => `
+            <div class="row-card" style="background:var(--c-bg);box-shadow:none">
+              <div class="row-grow">
+                <div class="row-title">${esc(v.name)}</div>
+                <div class="muted num">เพิ่มราคา ${v.priceDeltaSatang >= 0 ? '+' : ''}${fmtBaht(v.priceDeltaSatang)} → ราคาขายสุทธิ <strong>${fmtBaht(d.basePriceSatang + v.priceDeltaSatang)}</strong></div>
+              </div>
+              <div class="row-btns">
+                <button type="button" class="btn" onclick="openVariantModal('${v.id}')">✎ แก้ไข</button>
+                <button type="button" class="btn btn-danger-outline" onclick="confirmDeleteVariant('${v.id}')">🗑 ลบ</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </section>
+
+    <!-- Section 3: Attached Modifier Groups -->
+    <section class="panel">
+      <h2>3. ตัวเลือกเสริมที่ใช้กับเมนูนี้</h2>
+      <p class="muted">แตะเพื่อเลือกกลุ่มตัวเลือกที่พนักงานสามารถกดเพิ่มให้ลูกค้าได้</p>
+      <div class="check-grid" style="margin-top:12px">
+        ${groups.map(g => {
+          const on = d.modifierGroupIds.includes(g.id);
+          const cnt = g.modifiers.filter(m => !m.deletedAt).length;
+          return `
+            <button type="button" class="check-card ${on?'on':''}" onclick="toggleDraftGroup('${g.id}')">
+              <span class="check-box">${on ? '✓' : ''}</span>
+              <div>
+                <div style="font-weight:700;font-size:20px">${esc(g.name)}</div>
+                <div class="muted" style="font-size:17px">${cnt} ตัวเลือก · ${g.minSelect>=1?'บังคับเลือก':'ไม่บังคับ'} · สูงสุด ${g.maxSelect} อย่าง</div>
+              </div>
+            </button>`;
+        }).join('')}
+      </div>
+    </section>
+
+    <!-- Section 4: Recipes & Cost Preview -->
+    <section class="panel" id="recipeSection">
+      <h2>4. ${d.kind === 'made' ? 'สูตรตัดสต็อกและประมาณการกำไร' : 'สรุปต้นทุนสินค้าขายปลีก'}</h2>
+
+      ${d.kind === 'made' && activeVars.length > 0 ? `
+        <div class="seg">
+          <button type="button" class="${state.recipeVariantScope==='base'?'on':''}" onclick="setRecipeScope('base')">สูตรหลัก (ใช้ทุกแบบ)</button>
+          ${activeVars.map(v => `
+            <button type="button" class="${state.recipeVariantScope===v.id?'on':''}" onclick="setRecipeScope('${v.id}')">เพิ่มเติมเฉพาะ: ${esc(v.name)}</button>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <div class="summary-grid num">
+        <div class="metric">
+          <span class="metric-label">ราคาขาย${scopeVar ? ' (' + esc(scopeVar.name) + ')' : ''}</span>
+          <span class="metric-val">${fmtBahtDec(previewPrice)}</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">ต้นทุนโดยประมาณ</span>
+          <span class="metric-val">${fmtBahtDec(previewCost)}</span>
+        </div>
+        <div class="metric ${mCls}">
+          <span class="metric-label">กำไรขั้นต้น</span>
+          <span class="metric-val">${fmtBahtDec(previewProfit)} (${previewPct}%)</span>
+        </div>
+      </div>
+
+      ${d.kind === 'retail' ? `
+        <p class="muted">เมนูขายปลีกจะตัดสต็อกสินค้าที่เลือกไว้ 1 ชิ้น ต่อการขาย 1 รายการโดยอัตโนมัติ</p>
+      ` : `
+        ${scopeVar ? `<p class="muted">วัตถุดิบด้านล่างนี้จะถูกตัดเพิ่มจากสูตรหลัก เมื่อลูกค้าสั่งแบบ <strong>"${esc(scopeVar.name)}"</strong></p>` : ''}
+        <div class="list-stack" style="margin:12px 0 16px">
+          ${scopedRecipes.length === 0 ? `
+            <p class="muted">${scopeVar ? 'ยังไม่มีวัตถุดิบเพิ่มเติมสำหรับแบบนี้ (ใช้เฉพาะสูตรหลัก)' : 'ยังไม่ได้ตั้งสูตรตัดสต็อก เพิ่มวัตถุดิบเพื่อให้ระบบคำนวณกำไรและตัดสต็อกอัตโนมัติ'}</p>
+          ` : scopedRecipes.map(r => {
+            const s = getStock(r.stockItemId);
+            const rowCost = s ? Math.round(r.qty * s.avgCostSatang) : 0;
+            return `
+              <div class="row-card" style="background:var(--c-bg);box-shadow:none">
+                <div class="row-grow">
+                  <div class="row-title">${esc(s?.name)}</div>
+                  <div class="muted num">ใช้ <strong>${r.qty} ${esc(s?.unit)}</strong> · ต้นทุนแถวนี้ <strong>${fmtBahtDec(rowCost)}</strong></div>
+                </div>
+                <button type="button" class="btn btn-danger-outline" onclick="confirmDeleteRecipe('${r.id}')">🗑 ลบ</button>
+              </div>`;
+          }).join('')}
+        </div>
+        <button type="button" class="btn" onclick="openRecipeModal()">+ เพิ่มวัตถุดิบในสูตร</button>
+      `}
+    </section>
+
+    <div class="editor-foot">
+      ${!isNew ? `<button type="button" class="btn btn-danger-outline" onclick="confirmDeleteItem('${d.id}')">🗑 ลบเมนูนี้</button>` : '<div></div>'}
+      <div class="editor-foot-right">
+        <button type="button" class="btn" onclick="cancelEditItem()">ยกเลิก</button>
+        <button type="button" class="btn btn-primary" onclick="saveDraftItem()">✓ บันทึกเมนู</button>
+      </div>
+    </div>
+  `;
+}
+
+function setDraftKind(k) {
+  syncDraftBasic();
+  state.draftItem.kind = k;
+  render();
+}
+function toggleDraftGroup(gid) {
+  syncDraftBasic();
+  const arr = state.draftItem.modifierGroupIds;
+  const idx = arr.indexOf(gid);
+  if (idx >= 0) arr.splice(idx, 1); else arr.push(gid);
+  render();
+}
+function setRecipeScope(scope) {
+  syncDraftBasic();
+  state.recipeVariantScope = scope;
+  render();
+}
+function cancelEditItem() {
+  state.editingItemId = null;
+  state.draftItem = null;
+  render();
+}
+
+function saveDraftItem() {
+  syncDraftBasic();
+  const d = state.draftItem;
+  const errEl = document.getElementById('edErr');
+  if (!d.name.trim()) {
+    errEl.textContent = 'กรุณาใส่ชื่อเมนู';
+    document.getElementById('edName').focus();
+    return;
+  }
+  if (d.basePriceSatang < 0) {
+    errEl.textContent = 'กรุณาใส่ราคาขายตั้งแต่ 0 บาทขึ้นไป';
+    return;
+  }
+  if (d.kind === 'retail' && !d.retailStockItemId) {
+    errEl.textContent = 'กรุณาเลือกสินค้าในสต็อกที่จะตัดเมื่อขายเมนูนี้';
+    return;
+  }
+  if (d.kind === 'made') d.retailStockItemId = null;
+  d.name = d.name.trim();
+
+  if (state.editingItemId === 'new') {
+    state.menuItems.push(d);
+    markSaved(`เพิ่มเมนู "${d.name}" เรียบร้อย`);
+  } else {
+    const idx = state.menuItems.findIndex(x => x.id === state.editingItemId);
+    if (idx >= 0) state.menuItems[idx] = d;
+    markSaved(`บันทึกเมนู "${d.name}" เรียบร้อย`);
+  }
+  state.editingItemId = null;
+  state.draftItem = null;
+  render();
+}
+
+function confirmDeleteItem(id) {
+  const d = state.draftItem;
+  openConfirm({
+    title: `ยืนยันการลบเมนู "${d.name}"?`,
+    body: 'เมนูนี้จะไม่แสดงในหน้าขาย แต่ประวัติบิลและยอดขายเก่าในรายงานยังคงอยู่ครบ',
+    onConfirm: () => {
+      const m = state.menuItems.find(x => x.id === id);
+      if (m) m.deletedAt = new Date().toISOString();
+      state.editingItemId = null;
+      state.draftItem = null;
+      markSaved(`ลบเมนู "${d.name}" แล้ว`);
+      render();
+    }
+  });
+}
+
+function openVariantModal(varId) {
+  syncDraftBasic();
+  const d = state.draftItem;
+  const v = varId ? d.variants.find(x => x.id === varId) : null;
+  window.__saveVar = () => {
+    const nm = document.getElementById('varName').value.trim();
+    const delta = toSatang(document.getElementById('varDelta').value);
+    if (!nm) { document.getElementById('varErr').textContent = 'กรุณาใส่ชื่อขนาดหรือแบบ เช่น ร้อน เย็น'; return; }
+    if (v) { v.name = nm; v.priceDeltaSatang = delta; }
+    else { d.variants.push({ id: uid('v'), name: nm, priceDeltaSatang: delta, active: true, deletedAt: null }); }
+    closeModal(); render();
+  };
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="overlay" onclick="if(event.target===this)closeModal()">
+      <div class="dialog">
+        <h2>${v ? 'แก้ไขขนาด / แบบ' : 'เพิ่มขนาด / แบบ'}</h2>
+        <div class="form-grid" style="margin-top:12px">
+          <div class="field">
+            <label for="varName">ชื่อขนาด / แบบ</label>
+            <div class="input-box"><input id="varName" type="text" placeholder="เช่น ร้อน, เย็น, พิเศษ" value="${esc(v ? v.name : '')}" /></div>
+          </div>
+          <div class="field">
+            <label for="varDelta">ราคาเพิ่มจากตั้งต้น (บาท)</label>
+            <div class="input-box"><input id="varDelta" type="number" inputmode="decimal" value="${v ? v.priceDeltaSatang / 100 : 0}" /><span class="unit-tag">บาท</span></div>
+          </div>
+        </div>
+        <div id="varErr" class="error-msg"></div>
+        <div class="dialog-foot">
+          <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="window.__saveVar()">บันทึก</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function confirmDeleteVariant(varId) {
+  syncDraftBasic();
+  const d = state.draftItem;
+  const v = d.variants.find(x => x.id === varId);
+  if (!v) return;
+  openConfirm({
+    title: `ยืนยันการลบแบบ "${v.name}"?`,
+    body: `ลูกค้าจะไม่สามารถเลือกแบบ "${v.name}" ได้อีก และสูตรเฉพาะของแบบนี้จะถูกลบด้วย`,
+    onConfirm: () => {
+      v.deletedAt = new Date().toISOString();
+      d.recipes = d.recipes.filter(r => r.variantId !== varId);
+      if (state.recipeVariantScope === varId) state.recipeVariantScope = 'base';
+      render();
+    }
+  });
+}
+
+function openRecipeModal() {
+  syncDraftBasic();
+  const d = state.draftItem;
+  const scopeId = state.recipeVariantScope === 'base' ? null : state.recipeVariantScope;
+
+  window.__updateRecPreview = () => {
+    const s = getStock(document.getElementById('recStock').value);
+    const q = Number(document.getElementById('recQty').value);
+    document.getElementById('recUnit').textContent = s ? s.unit : '';
+    document.getElementById('recCostPreview').textContent =
+      (s && q > 0) ? `ต้นทุนแถวนี้ประมาณ ${fmtBahtDec(Math.round(q * s.avgCostSatang))}` : '';
+  };
+  window.__saveRec = () => {
+    const sid = document.getElementById('recStock').value;
+    const q = Number(document.getElementById('recQty').value);
+    const err = document.getElementById('recErr');
+    if (!Number.isFinite(q) || q <= 0) { err.textContent = 'กรุณาใส่ปริมาณมากกว่า 0'; return; }
+    const dup = d.recipes.find(r => r.variantId === scopeId && r.stockItemId === sid);
+    if (dup) { err.textContent = 'มีวัตถุดิบนี้อยู่ในสูตรแล้ว กรุณาลบแถวเดิมก่อนหรือแก้จำนวน'; return; }
+    d.recipes.push({ id: uid('r'), variantId: scopeId, stockItemId: sid, qty: q });
+    closeModal(); render();
+  };
+
+  const first = state.stockItems[0];
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="overlay" onclick="if(event.target===this)closeModal()">
+      <div class="dialog">
+        <h2>เพิ่มวัตถุดิบในสูตร</h2>
+        <div class="form-grid" style="margin-top:12px">
+          <div class="field full">
+            <label for="recStock">เลือกวัตถุดิบ</label>
+            <div class="input-box">
+              <select id="recStock" onchange="window.__updateRecPreview()">
+                ${state.stockItems.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.unit)} · ${fmtBahtDec(s.avgCostSatang)}/${esc(s.unit)})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="field full">
+            <label for="recQty">ปริมาณที่ใช้ต่อ 1 รายการ</label>
+            <div class="input-box">
+              <input id="recQty" type="number" inputmode="decimal" placeholder="เช่น 18" oninput="window.__updateRecPreview()" />
+              <span id="recUnit" class="unit-tag">${esc(first.unit)}</span>
+            </div>
+          </div>
+        </div>
+        <div id="recCostPreview" class="num" style="margin-top:8px;font-weight:700;color:var(--c-primary-dark)"></div>
+        <div id="recErr" class="error-msg"></div>
+        <div class="dialog-foot">
+          <button type="button" class="btn" onclick="closeModal()">ยกเลิก</button>
+          <button type="button" class="btn btn-primary" onclick="window.__saveRec()">เพิ่มลงสูตร</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function confirmDeleteRecipe(recId) {
+  syncDraftBasic();
+  const d = state.draftItem;
+  const r = d.recipes.find(x => x.id === recId);
+  const s = r ? getStock(r.stockItemId) : null;
+  if (!r) return;
+  openConfirm({
+    title: `ลบ "${s?.name || 'วัตถุดิบ'}" ออกจากสูตร?`,
+    body: `เมื่อขายเมนูนี้ ระบบจะไม่ตัดสต็อก "${s?.name || 'วัตถุดิบ'}" อีกต่อไป`,
+    onConfirm: () => {
+      d.recipes = d.recipes.filter(x => x.id !== recId);
+      render();
+    }
+  });
+}
+
+// Init
+updateNetChip();
+render();
+</script>
+</body>
+</html>

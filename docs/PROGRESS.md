@@ -4,9 +4,9 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ 13 พ.ย. 2026 (migration 4 ไฟล์) + 0005-0007 เมื่อ 29 พ.ย. 2026 **ยังไม่ได้สร้างผู้ใช้คนแรกและยังไม่ได้รัน seed** |
-| 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เขียนเสร็จ unit test ผ่าน **ยังไม่ได้ทดสอบ flow จริงหลัง login เพราะยังไม่มีผู้ใช้** |
-| 3 | เมนู ตัวเลือก สูตร | ยังไม่เริ่ม |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0007` apply แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว 1 ธ.ค. 2026) |
+| 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
+| 3 | เมนู ตัวเลือก สูตร | ออกแบบเสร็จ รอเจ้าของอนุมัติดีไซน์ (`docs/design/step3-menu/`, Canva `DAHcgBt0SoY`) |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | ยังไม่เริ่ม |
 | 5 | KDS + print bridge | ยังไม่เริ่ม |
 | 6 | สต็อก | ยังไม่เริ่ม |
@@ -18,10 +18,11 @@
 - สถานะหลัง apply: 27 ตาราง เปิด RLS ครบ, 58 policy, `anon` ไม่มีสิทธิ์ตารางหรือฟังก์ชัน, `authenticated` ลบแถวไม่ได้, Realtime มี `orders`, `order_lines`, `order_line_modifiers`, `print_jobs`
 - security advisors เหลือ WARN ประเภทเดียว 8 ข้อ (ตั้งใจ): ฟังก์ชัน `SECURITY DEFINER` ที่ `authenticated` เรียกได้ คือ `current_store_id`, `current_user_role` (จำเป็นต่อ RLS), `bootstrap_store`, `has_my_pin`, `set_my_pin`, `verify_my_pin`, `reset_staff_pin`, `add_staff` ทุกตัวตรวจสิทธิ์ข้างในเอง
 
-## ขั้นตอนที่เจ้าของต้องทำเอง (ยังค้าง)
-1. สร้างผู้ใช้คนแรกที่ Supabase Dashboard > Authentication > Users (ติ๊ก Auto Confirm User)
-2. `cd app && npm run dev` เปิด `http://localhost:5173` login ด้วยผู้ใช้นั้น แอปจะถามชื่อร้านแล้วเรียก `bootstrap_store` ให้ จากนั้นตั้ง PIN และลงทะเบียนเครื่อง
-3. รัน `supabase/seed.sql` ที่ SQL editor ถ้าต้องการข้อมูลตัวอย่าง (seed สร้างเครื่องรหัส A ให้ด้วย)
+## ขั้นตอนที่เจ้าของต้องทำเอง
+1. ~~สร้างผู้ใช้คนแรกที่ Supabase Dashboard > Authentication > Users~~ เสร็จแล้ว (`owner` + `stores` + `profiles` + PIN + เครื่อง `AA`)
+2. ~~รัน `supabase/seed.sql`~~ เสร็จแล้ว 1 ธ.ค. 2026 (หมวดหมู่ 3, วัตถุดิบ 6, เมนู 3, โต๊ะ T1–T3, เครื่อง A)
+3. ทดสอบ login จริงที่ `http://localhost:5173` เพื่อยืนยัน push/pull กับ Supabase จริง (ยังค้าง)
+4. ตรวจและอนุมัติดีไซน์สเต็ป 3 (`docs/design/step3-menu/spec.md`, `docs/design/step3-menu/mockup.html`, Canva `https://canva.link/gg88rospepgqu6y`) ก่อนส่ง `RestaurantDev` เขียนโค้ด
 
 ## สเต็ป 2: สิ่งที่มีแล้ว
 - `app/` Vite 8 + React 19 + TypeScript 7 + `vite-plugin-pwa` (service worker cache ตัวแอป)
@@ -35,9 +36,19 @@
 - `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`
 
 ## การทดสอบ
-- `npm run test` (Vitest 44 ข้อ): outbox (ลำดับ, retry/backoff, idempotent, แถวถูกปฏิเสธ, session หมดอายุ), pull (cursor, overlap, แบ่งหน้า, ไม่ทับของที่ยังไม่ส่ง), แยกประเภท error, UUIDv7, เงิน, PIN hash
-- `npm run test:db` (PGlite 64 ข้อ): รัน migration ทั้งหมด + seed แล้วตรวจสิทธิ์ server/cashier/owner/anon บน orders, order_lines, stock_movements, payments, การล็อกบิล `paid`, ห้ามลบจริง, `synced_at`, PIN (ตั้ง/ตรวจ/ล็อก/รีเซ็ต), `add_staff`
-- ตรวจในเบราว์เซอร์: หน้า login แสดงผล และ login ผิดได้ข้อความ "อีเมลหรือรหัสผ่านไม่ถูกต้อง" จาก Supabase จริง (ยืนยันว่า URL และ publishable key ใช้ได้)
+- `npm run typecheck`: ผ่าน (`tsc --noEmit`)
+- `npm run test` (Vitest 124 ข้อ, 7 ไฟล์): outbox, pull (cursor pin เฉพาะ pending + discard rewind), `syncEngine` (`pullUserId` auth actor + `resolveUserName`), `review` (`loadLookup` scoped reads), `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
+- `npm run test:db` (PGlite 338 ข้อ): migration `0001`–`0007` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + rollback `0007`→`0005`
+- ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
+  - หน้า login จริง: ผ่าน (`1024×768` และ `768×1024`), login ผิดได้ข้อความไทยจาก Supabase จริง
+  - โหมด Local DB (`?db=pos-preview&reset=1`): ผ่าน (PIN lock, สลับบทบาท owner/server, หน้า `ตรวจข้อมูล`, หน้า `สถานะการส่งข้อมูล` แสดงชื่อผู้ใช้ในแจ้งเตือน re-auth ถูกต้อง, หน้า `พนักงาน`, 0 console/page errors)
+
+## สเต็ป 3: สถานะล่าสุด (2 ธ.ค. 2026)
+- `UXDesigner` ออกแบบเสร็จแล้ว รอเจ้าของอนุมัติก่อนส่ง `RestaurantDev`:
+  - UI Spec: `docs/design/step3-menu/spec.md`
+  - Interactive HTML Mockup: `docs/design/step3-menu/mockup.html`
+  - Canva Presentation Mockup (5 สไลด์): https://canva.link/gg88rospepgqu6y (Design ID: `DAHcgBt0SoY`)
+- โอนย้ายโปรเจกต์หลักมาที่ Antigravity (`E:\AI_Workspace\Antigravity\projects\pos`) + ผูก GitHub `nontawat0486/POS-HOM` (`main`) + เชื่อม Supabase MCP (`POS_System`) + Claude CLI ทำหน้าที่ `Reviewer` (`sonnet` / `medium`) เรียบร้อยแล้ว
 
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
