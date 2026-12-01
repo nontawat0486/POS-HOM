@@ -26,6 +26,8 @@ export interface SyncEngineOptions {
   isOnline: () => boolean
   /** Pull needs a logged-in user; skip it while the tablet is locked */
   canPull: () => boolean
+  /** Active user whose session pull uses, so an auth error names who must log in again */
+  pullUserId?: () => string | null
   intervalMs?: number
 }
 
@@ -88,8 +90,15 @@ export class SyncEngine {
 
       // With the network down there is no point trying to pull as well
       if (problem?.kind !== 'network' && this.opts.canPull()) {
+        const pullActor = this.opts.pullUserId?.() ?? undefined
         const pulled = await pullAll(this.db, this.remote)
-        if (!pulled.ok && !problem) problem = { kind: pulled.kind, message: pulled.message }
+        if (!pulled.ok && !problem) {
+          problem = {
+            kind: pulled.kind,
+            message: pulled.message,
+            ...(pulled.kind === 'auth' && pullActor ? { actorId: pullActor } : {}),
+          }
+        }
       }
     } catch (e) {
       problem = { kind: 'network', message: e instanceof Error ? e.message : String(e) }

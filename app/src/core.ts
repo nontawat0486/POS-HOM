@@ -35,6 +35,7 @@ const remote = createSupabaseRemote({
 export const engine = new SyncEngine(db, remote, {
   isOnline: () => navigator.onLine,
   canPull: () => activeUserId !== null,
+  pullUserId: () => activeUserId,
 })
 
 // ----- Writes -----

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { discardFailedGroup } from '../features/review/review'
 import { FakeRemote, NETWORK_DOWN, freshDb } from '../test/fakeRemote'
+import { pushOutbox } from './outbox'
 import { PULL_OVERLAP_MS, pullAll, pullTable } from './pull'
 import { saveRow } from './repo'
 import { SYNC_TABLES, tableByName } from './tables'
@@ -99,6 +101,60 @@ describe('pullTable', () => {
     await pullTable(db, remote, orders)
     expect((await db.table('orders').get('o1'))?.customer_name).toBe('จากเครื่องอื่น')
     expect((await db.sync_state.get('orders'))?.cursor).toBe(at(30))
+  })
+
+  it('on an lww table, a failed outbox entry keeps the local row without pinning the cursor', async () => {
+    const orders = tableByName('orders')
+    const db = freshDb()
+    const remote = new FakeRemote()
+    remote.seed(orders, [{ id: 'o1', customer_name: 'เดิม', synced_at: at(10) }])
+    await pullTable(db, remote, orders)
+
+    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', customer_name: 'แก้แล้วไม่ผ่าน', synced_at: at(10) })
+    remote.beforeWrite = () => ({ ok: false, kind: 'rejected', message: '42501: denied' })
+    expect(await pushOutbox(db, remote)).toEqual({ sent: 0, failed: 1 })
+
+    remote.seed(orders, [
+      { id: 'o1', customer_name: 'จากเครื่องอื่น', synced_at: at(20) },
+      { id: 'o2', customer_name: 'บิลใหม่', synced_at: at(30) },
+    ])
+    await pullTable(db, remote, orders)
+
+    // Refused edit stays on the tablet for owner review, while the cursor moves past it
+    expect((await db.table('orders').get('o1'))?.customer_name).toBe('แก้แล้วไม่ผ่าน')
+    expect((await db.table('orders').get('o2'))?.customer_name).toBe('บิลใหม่')
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(30))
+  })
+
+  it('dismissing a failed entry rewinds the cursor to synced_at so pull restores server truth', async () => {
+    const orders = tableByName('orders')
+    const db = freshDb()
+    const remote = new FakeRemote()
+    remote.seed(orders, [
+      { id: 'o0', customer_name: 'เก่ามาก', synced_at: at(0) },
+      { id: 'o1', customer_name: 'เดิม', synced_at: at(60) },
+      { id: 'o2', customer_name: 'ถัดมา', synced_at: at(120) },
+    ])
+    await pullTable(db, remote, orders)
+
+    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', customer_name: 'แก้แล้วไม่ผ่าน', synced_at: at(60) })
+    remote.beforeWrite = () => ({ ok: false, kind: 'rejected', message: '42501: denied' })
+    await pushOutbox(db, remote)
+
+    remote.seed(orders, [
+      { id: 'o1', customer_name: 'ค่าบนเซิร์ฟเวอร์', synced_at: at(70) },
+      { id: 'o3', customer_name: 'ล่าสุด', synced_at: at(150) },
+    ])
+    await pullTable(db, remote, orders)
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(150))
+
+    await discardFailedGroup(db, { actorId: 'u-owner', storeId: 's1' }, 1)
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(60))
+
+    await pullTable(db, remote, orders)
+    expect(remote.fetches.at(-1)?.since).toBe(new Date(Date.parse(at(60)) - PULL_OVERLAP_MS).toISOString())
+    expect((await db.table('orders').get('o1'))?.customer_name).toBe('ค่าบนเซิร์ฟเวอร์')
+    expect((await db.sync_state.get('orders'))?.cursor).toBe(at(150))
   })
 
   it('on other tables, moves the cursor past a held-back row', async () => {

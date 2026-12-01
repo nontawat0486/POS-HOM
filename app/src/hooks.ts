@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { db, engine, session } from './core'
-import type { LocalUser } from './db/schema'
+import type { LocalUser, PosDB } from './db/schema'
 import type { SyncStatus } from './db/syncEngine'
 
 export function useActiveUserId(): string | null {
@@ -49,4 +49,15 @@ export function useActiveUser(): LocalUser | null {
   const id = useActiveUserId()
   const users = useDeviceUsers()
   return users?.find((u) => u.user_id === id) ?? null
+}
+
+/** Display name for a single user id from synced profile or local_users, null when unknown/blank */
+export async function resolveUserName(source: PosDB, userId: string | undefined): Promise<string | null> {
+  if (!userId) return null
+  const [p, u] = await Promise.all([source.profiles.get(userId), source.local_users.get(userId)])
+  return p?.display_name?.trim() || u?.display_name?.trim() || null
+}
+
+export function useUserName(userId: string | undefined): string | null | undefined {
+  return useLiveQuery(() => resolveUserName(db, userId), [userId])
 }

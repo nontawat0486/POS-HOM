@@ -31,18 +31,26 @@ export async function pullTable(
     if (!page.ok) return page
 
     await db.transaction('rw', local, db.outbox, async () => {
-      // A row with an unsent local change is newer than what the server has: keep the local copy
+      // A row with an unsent local change is newer than what the server has: keep the local copy.
+      // Only pending changes pin the lww cursor; failed entries wait for owner review without
+      // holding the cursor back forever (discarding a failed entry rewinds the cursor instead).
       const queued = await db.outbox
         .where('[table+key]')
         .between([t.name, Dexie.minKey], [t.name, Dexie.maxKey])
         .toArray()
       const dirty = new Set(queued.map((e) => e.key))
+      const pendingKeys = new Set(queued.filter((e) => e.status === 'pending').map((e) => e.key))
       // Rows changed on this tablet by a command still waiting to be sent (BILL_LIFECYCLE 5.3)
       const prefix = `${t.name}|`
       await db.outbox
         .filter((e) => e.op === 'command' && e.status === 'pending')
         .each((e) => {
-          for (const ref of e.touches ?? []) if (ref.startsWith(prefix)) dirty.add(ref.slice(prefix.length))
+          for (const ref of e.touches ?? []) {
+            if (!ref.startsWith(prefix)) continue
+            const key = ref.slice(prefix.length)
+            dirty.add(key)
+            pendingKeys.add(key)
+          }
         })
       const fresh = page.rows.filter((r) => !dirty.has(rowKey(t, r)))
       await local.bulkPut(fresh)
@@ -50,7 +58,7 @@ export async function pullTable(
       if (t.lww) {
         for (const r of page.rows) {
           const s = (r as Row).synced_at
-          if (fresh.includes(r) || typeof s !== 'string') continue
+          if (typeof s !== 'string' || !pendingKeys.has(rowKey(t, r))) continue
           if (heldBack === null || Date.parse(s) < Date.parse(heldBack)) heldBack = s
         }
       }

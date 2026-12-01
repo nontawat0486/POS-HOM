@@ -26,6 +26,7 @@ import {
   saveError,
   type Lookup,
 } from './review'
+import { loadLookup } from './useReview'
 
 const NOW = Date.parse('2026-11-29T08:00:00Z')
 const devA = 'dev-a'
@@ -540,5 +541,106 @@ describe('"ส่งไม่ผ่าน" cards', () => {
 
   it('formats baht without .00 for whole amounts', () => {
     expect([bahtText(50), bahtText('1234.5'), bahtText(0)]).toEqual(['50 บาท', '1,234.50 บาท', '0 บาท'])
+  })
+
+  it('"ยกเลิกรายการนี้" rewinds the cursor to synced_at when known, and never moves an earlier cursor forward', async () => {
+    const db = freshDb()
+    const remote = new FakeRemote()
+    remote.beforeWrite = () => ({ ok: false, kind: 'rejected', message: '42501: nope' })
+    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', bill_no: 'A-1', synced_at: '2026-11-29T00:05:00Z' })
+    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o2', bill_no: 'A-2', synced_at: '2026-11-29T00:10:00Z' })
+    await db.sync_state.put({ table: 'orders', cursor: '2026-11-29T01:00:00Z' })
+    await pushOutbox(db, remote)
+
+    await discardFailedGroup(db, { actorId: 'u-owner', storeId: 's1' }, 1, NOW)
+    expect(await db.sync_state.get('orders')).toEqual({ table: 'orders', cursor: '2026-11-29T00:05:00Z' })
+
+    // Rewinding a second entry with a newer synced_at must not push the cursor forward past 00:05
+    await discardFailedGroup(db, { actorId: 'u-owner', storeId: 's1' }, 2, NOW)
+    expect(await db.sync_state.get('orders')).toEqual({ table: 'orders', cursor: '2026-11-29T00:05:00Z' })
+  })
+})
+
+describe('loadLookup (Reviewer item 9)', () => {
+  it('loads only referenced orders and lines instead of scanning entire tables', async () => {
+    const db = freshDb()
+    await db.table('orders').bulkPut([
+      ...Array.from({ length: 50 }, (_, i) => ({ id: `other-o-${i}`, bill_no: `X-${i}`, table_id: 'other-t' })),
+      { id: 'o1', bill_no: 'A-1', channel: 'dine_in', table_id: 't1', status: 'open', discount_total: 0 },
+    ])
+    await db.table('order_lines').bulkPut([
+      ...Array.from({ length: 50 }, (_, i) => ({ id: `other-l-${i}`, order_id: `other-o-${i}`, menu_item_id: 'other-m', qty: 1 })),
+      { id: 'l1', order_id: 'o1', menu_item_id: 'm1', variant_id: 'v1', qty: 1, unit_price: 50, status: 'new' },
+      { id: 'l2', order_id: 'o1', menu_item_id: 'm2', qty: 2, unit_price: 40, status: 'sent' },
+      { id: 'l9', order_id: 'o9', menu_item_id: 'm1', qty: 1, unit_price: 50, status: 'new' },
+    ])
+    await db.table('menu_items').bulkPut([
+      { id: 'm1', name: 'ชาไทย' },
+      { id: 'm2', name: 'โกโก้' },
+      { id: 'other-m', name: 'ไม่เกี่ยว' },
+    ])
+    await db.table('item_variants').put({ id: 'v1', name: 'เย็น' })
+    await db.table('dining_tables').bulkPut([
+      { id: 't1', name: '1' },
+      { id: 'other-t', name: '99' },
+    ])
+    await db.devices.bulkPut([
+      { id: 'dev-a', store_id: 's1', code: 'A', name: null, created_at: '', updated_at: '', deleted_at: null },
+      { id: 'dev-b', store_id: 's1', code: 'B', name: null, created_at: '', updated_at: '', deleted_at: null },
+    ])
+    await db.local_users.put({ user_id: 'u1', store_id: 's1', display_name: 'สมศรี', role: 'server', pin_salt: null, pin_hash: null })
+    await db.profiles.bulkPut([
+      { user_id: 'u1', store_id: 's1', display_name: 'สมศรี (ใหม่)', role: 'server', active: true, created_at: '', updated_at: '' },
+      { user_id: 'u-null', store_id: 's1', display_name: null as unknown as string, role: 'server', active: true, created_at: '', updated_at: '' },
+    ])
+    await db.sync_conflicts.put(conflict({ winner_by: 'u1', loser_by: null, winner_device_id: 'dev-a', loser_device_id: null }))
+    await db.outbox.bulkAdd([
+      {
+        table: 'order_line_modifiers',
+        key: 'olm1',
+        op: 'insert',
+        row: { id: 'olm1', order_line_id: 'l9' },
+        actor_id: 'u1',
+        created_at: '',
+        tries: 0,
+        status: 'failed',
+        next_try_at: 0,
+      },
+      {
+        table: 'devices',
+        key: 'dev-b',
+        op: 'upsert',
+        row: { id: 'dev-b', code: 'B' },
+        actor_id: 'u-null',
+        created_at: '',
+        tries: 0,
+        status: 'failed',
+        next_try_at: 0,
+      },
+    ])
+
+    let orderReads = 0
+    let lineReads = 0
+    db.table('orders').hook('reading', (r) => {
+      orderReads++
+      return r
+    })
+    db.table('order_lines').hook('reading', (r) => {
+      lineReads++
+      return r
+    })
+
+    const L = await loadLookup(db)
+    expect(orderReads).toBe(1)
+    expect(lineReads).toBe(3)
+    expect(L.orders.size).toBe(1)
+    expect([...L.lines.keys()].sort()).toEqual(['l1', 'l2', 'l9'])
+    expect(L.menuItems.size).toBe(2)
+    expect(L.tables.size).toBe(1)
+    expect(L.devices.get('dev-a')).toBe('A')
+    expect(L.devices.get('dev-b')).toBe('B')
+    expect(L.names.get('u1')).toBe('สมศรี (ใหม่)')
+    expect(L.names.has('u-null')).toBe(false)
+    expect([...L.blockedOrders]).toEqual(['o9'])
   })
 })

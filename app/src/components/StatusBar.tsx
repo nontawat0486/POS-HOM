@@ -4,7 +4,7 @@ import { db } from '../core'
 import type { DeviceInfo, LocalUser } from '../db/schema'
 import { ROLE_LABEL, lock } from '../features/auth/authService'
 import { useReviewCounts } from '../features/review/useReview'
-import { useOnline, useSyncStatus } from '../hooks'
+import { useOnline, useSyncStatus, useUserName } from '../hooks'
 import { Logo } from './Brand'
 import { Icon } from './Icon'
 
@@ -29,11 +29,10 @@ export function StatusBar({ user, device, onShowIssues, onShowReview }: Props) {
   const failed = useLiveQuery(() => db.outbox.where('status').equals('failed').count(), []) ?? 0
   const review = useReviewCounts()
   const isOwner = user.role === 'owner'
-  const blockedUser = useLiveQuery(
-    async () => (sync.problem?.kind === 'auth' && sync.problem.actorId ? db.local_users.get(sync.problem.actorId) : undefined),
-    [sync.problem?.kind, sync.problem?.actorId],
+  const blockedName = useUserName(sync.problem?.kind === 'auth' ? sync.problem.actorId : undefined)
+  const bar = useTwoRows(
+    `${device.code}|${user.display_name}|${user.role}|${online}|${pending}|${isOwner ? review.total : failed}|${sync.problem?.kind ?? ''}|${blockedName ?? ''}`,
   )
-  const bar = useTwoRows()
 
   return (
     <header ref={bar.ref} className={bar.twoRows ? 'sbar two-row' : 'sbar'}>
@@ -69,7 +68,7 @@ export function StatusBar({ user, device, onShowIssues, onShowReview }: Props) {
         {sync.problem?.kind === 'auth' && (
           <button type="button" className="chip chip-bad chip-tap" onClick={onShowIssues}>
             <Icon name="alert" />
-            {blockedUser ? `${blockedUser.display_name} ต้องเข้าสู่ระบบใหม่` : 'ต้องเข้าสู่ระบบใหม่'}
+            {blockedName ? `${blockedName} ต้องเข้าสู่ระบบใหม่` : 'ต้องเข้าสู่ระบบใหม่'}
           </button>
         )}
       </div>
@@ -92,7 +91,7 @@ export function StatusBar({ user, device, onShowIssues, onShowReview }: Props) {
  * Two rows when logo + device + chips + user do not fit one row. The widths of the items do not
  * depend on the layout (they never wrap inside), so the check gives the same answer either way.
  */
-function useTwoRows() {
+function useTwoRows(layoutKey: string) {
   const ref = useRef<HTMLElement>(null)
   const [twoRows, setTwoRows] = useState(false)
 
@@ -124,7 +123,7 @@ function useTwoRows() {
     ro.observe(el)
     for (const child of Array.from(el.querySelectorAll('.sb-chips > *, .sb-user, .sb-device'))) ro.observe(child)
     return () => ro.disconnect()
-  })
+  }, [layoutKey])
 
   return { ref, twoRows }
 }

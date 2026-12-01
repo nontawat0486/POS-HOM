@@ -639,11 +639,22 @@ export function saveError(e: unknown): { text: string; tech: string } {
   return { text: 'บันทึกไม่สำเร็จ ลองอีกครั้ง', tech: `ข้อความจากระบบ: ${e instanceof Error ? e.message : String(e)}` }
 }
 
+/** Rewind a table's pull cursor to `syncedAt` (or null if unknown), never advancing forward */
+async function rewindCursor(db: PosDB, table: string, syncedAt: string | null): Promise<void> {
+  const cur = (await db.sync_state.get(table))?.cursor ?? null
+  if (cur === null) return
+  const targetMs = syncedAt ? Date.parse(syncedAt) : Number.NaN
+  const curMs = Date.parse(cur)
+  const next = Number.isFinite(targetMs) ? (!Number.isFinite(curMs) || targetMs < curMs ? syncedAt : cur) : null
+  if (next !== cur) await db.sync_state.put({ table, cursor: next })
+}
+
 /**
  * "ยกเลิกรายการนี้": drop a refused change and the changes held behind it, never payments.
  * Writes audit_log with what was dropped. Rows that never came from the server are removed
- * from this tablet; the affected tables are pulled again in full, so rows the server has get
- * its copy back. Returns how many outbox entries were dropped.
+ * from this tablet; the affected tables' cursors rewind to the dropped row's synced_at (or
+ * null if unknown), so the next pull restores the server's copy without re-reading earlier rows.
+ * Returns how many outbox entries were dropped.
  */
 export async function discardFailedGroup(
   db: PosDB,
@@ -675,10 +686,14 @@ export async function discardFailedGroup(
       const t = tableByName(e.table)
       const left = await db.outbox.where('[table+key]').equals([e.table, e.key]).count()
       const local = (await db.table(e.table).get(dexieKey(t, e.row))) as Row | undefined
+      const syncedAt =
+        (typeof local?.synced_at === 'string' && local.synced_at) ||
+        (typeof e.row.synced_at === 'string' && e.row.synced_at) ||
+        null
       // A row that came from the server (synced_at set) stays and is overwritten by the next
       // pull. One that never did may not exist there, so it is removed from this tablet.
       if (left === 0 && local && !local.synced_at && t.writeOp !== 'update') await db.table(e.table).delete(dexieKey(t, e.row))
-      await db.sync_state.put({ table: e.table, cursor: null })
+      if (t.pull !== false) await rewindCursor(db, e.table, syncedAt)
     }
 
     await saveRows(db, ctx, [

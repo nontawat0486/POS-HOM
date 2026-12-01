@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon'
 import { db, engine } from '../../core'
 import { clearBackoff, retryFailed } from '../../db/outbox'
 import type { Role } from '../../db/schema'
-import { useOnline, useSyncStatus } from '../../hooks'
+import { useOnline, useSyncStatus, useUserName } from '../../hooks'
 
 /** "13:14": hours and minutes only, seconds are noise here (brand.md §7) */
 function hhmm(at: number | string): string {
@@ -20,8 +20,9 @@ export function SyncIssuesPage({ role }: { role: Role }) {
   const sync = useSyncStatus()
   const failed = useLiveQuery(() => db.outbox.where('status').equals('failed').count(), []) ?? 0
   const pending = useLiveQuery(() => db.outbox.where('status').equals('pending').count(), []) ?? 0
-  const users = useLiveQuery(() => db.local_users.toArray(), []) ?? []
-  const nameOf = (id: string) => users.find((u) => u.user_id === id)?.display_name ?? 'ผู้ใช้ที่ไม่อยู่ในเครื่องนี้'
+  const authActorId = sync.problem?.kind === 'auth' ? sync.problem.actorId : undefined
+  const authName = useUserName(authActorId)
+  const authWho = authName || (authActorId && authName === null ? 'ผู้ใช้ที่ไม่อยู่ในเครื่องนี้' : 'ผู้ใช้')
 
   async function retryAll() {
     await retryFailed(db)
@@ -57,7 +58,7 @@ export function SyncIssuesPage({ role }: { role: Role }) {
           <p className="error">
             <Icon name="alert" />
             <span>
-              {sync.problem.actorId ? nameOf(sync.problem.actorId) : 'ผู้ใช้'} ต้องเข้าสู่ระบบใหม่ด้วยรหัสผ่าน
+              {authWho} ต้องเข้าสู่ระบบใหม่ด้วยรหัสผ่าน
               ข้อมูลที่รอส่งจะค้างจนกว่าจะเข้าสู่ระบบ กด “สลับ” แล้วเลือก “เพิ่มผู้ใช้ในเครื่องนี้”
             </span>
           </p>
