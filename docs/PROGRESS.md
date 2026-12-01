@@ -72,6 +72,6 @@
 ## งานค้างจากรอบ 0005/0006 (29 พ.ย. 2026)
 - `total` บนบิล open ที่แก้พร้อมกัน: เจ้าของตัดสินแล้ว (ก8) ให้ `pay_bill` คำนวณใหม่จากรายการตอนชำระ (สเต็ป 4) ระหว่างนี้ค่าที่ถูกทับลง log
 - cursor ค้าง (Reviewer r2 ข้อ B): `pull.ts` ข้ามแถวที่มีรายการใน outbox ทุกสถานะ รวม `failed` จึงตรึง cursor ของ `orders`/`order_lines` ไว้จนกว่าเจ้าของจะเคลียร์ "ส่งไม่ผ่าน" ถ้าค้างนาน pull จะอ่านแถวซ้ำมากขึ้นเรื่อยๆ ทางแก้: ตรึงเฉพาะรายการที่ยังรอส่ง และตอน "ยกเลิกรายการนี้" ถอย cursor ของตารางนั้นไปที่ `synced_at` ของแถว (ไม่ทำข้อมูลเสีย)
-- Reviewer ข้อ 9 เดิม: `useLookup` อ่านทั้งตาราง, `StatusBar` useLayoutEffect ไม่มี deps, insert op ไม่ stampLww
+- Reviewer ข้อ 9 เดิม: `useLookup` อ่านทั้งตาราง, `StatusBar` useLayoutEffect ไม่มี deps (insert op ไม่ stampLww แก้แล้ว 1 ธ.ค. 2026: `saveRows` stamp ทุก op บนตาราง lww)
 - สถานีครัว/บาร์ต่อหมวดหมู่ (สเต็ป 5)
 - view/RPC รายงาน (สเต็ป 7)

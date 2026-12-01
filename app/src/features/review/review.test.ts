@@ -122,6 +122,18 @@ describe('edit metadata on orders / order_lines', () => {
     expect(second?.row).toMatchObject({ base_updated_at: first?.row.updated_at, changed_cols: ['customer_name'] })
     expect(cat?.row).toEqual({ id: 'c1', name: 'กาแฟ' })
   })
+
+  it('an explicit insert is stamped too, in Dexie and in the outbox', async () => {
+    const db = freshDb()
+    await db.meta.put({ key: 'device', value: { id: devA, code: 'A', name: null } })
+    await saveRow(db, { actorId: 'u1' }, 'order_lines', { id: 'l1', order_id: 'o1', qty: 1 }, 'insert')
+    const [entry] = await db.outbox.toArray()
+    const stamp = { updated_device_id: devA, updated_by: 'u1', base_updated_at: null, changed_cols: [] }
+    expect(entry?.op).toBe('insert')
+    expect(entry?.row).toMatchObject(stamp)
+    expect(typeof entry?.row.updated_at).toBe('string')
+    expect(await db.table('order_lines').get('l1')).toMatchObject({ ...stamp, updated_at: entry?.row.updated_at })
+  })
 })
 
 describe('tablet clock report', () => {

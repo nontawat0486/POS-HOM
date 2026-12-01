@@ -64,8 +64,9 @@ export async function saveRows(db: PosDB, ctx: WriteCtx, items: BatchItem[]): Pr
       const { t, op, key } = p
       const local = db.table(t.name)
       let row = p.row
-      if (t.lww && op !== 'insert') {
-        const current = (await local.get(dexieKey(t, row))) as Row | undefined
+      if (t.lww) {
+        // An insert has no current row: stampLww then gives no base and no changed columns
+        const current = op === 'insert' ? undefined : ((await local.get(dexieKey(t, row))) as Row | undefined)
         row = stampLww(row, current, ctx.actorId, deviceId)
       }
       // The row as stored on this device; for a patch this includes columns the payload leaves out
