@@ -1,67 +1,67 @@
 # POS-HOM (POS System Homphippi)
 
-ระบบ POS แบบ **Offline-First** สำหรับร้านอาหารและกาแฟขนาดเล็ก (1 สาขา) มีระบบจัดการสต็อกในตัวและรองรับการรับชำระผ่าน PromptPay QR ออกแบบให้ใช้งานง่ายบนแท็บเล็ต (iPad / Android) สำหรับพนักงานทุกวัย โดยเน้น **ปุ่มใหญ่ ข้อความภาษาไทย และขั้นตอนน้อย**
+An **offline-first** Point-of-Sale (POS) Progressive Web App for a single-branch restaurant and café, with built-in inventory tracking and PromptPay QR payments. Designed for iPad and Android tablets with **large buttons, Thai UI copy, and minimal steps** for staff of all ages.
 
 ## Tech Stack
 - **Frontend:** React 19 + TypeScript + Vite 8 (PWA)
-- **Local Database:** Dexie (IndexedDB) — แหล่งอ่านเขียนหลักของ UI เพื่อให้ทำงานออฟไลน์ได้เต็มรูปแบบ
+- **Local Database:** Dexie (IndexedDB) — primary read/write store for the UI so the app works reliably offline
 - **Backend:** Supabase (Postgres 17, Auth, Row-Level Security, Realtime)
-- **การพิมพ์:** เครื่องพิมพ์ความร้อน 80mm (LAN / WiFi) ผ่าน `print-bridge/`
+- **Printing:** 80mm thermal printer (LAN / WiFi) via `print-bridge/`
 
-## หลักการออกแบบสำคัญ
-- **Offline-First:** UI อ่านและเขียนผ่าน Dexie เท่านั้น ทุกการเปลี่ยนแปลงลง `outbox` ใน transaction เดียวกัน แล้วให้ Sync Engine ทยอยส่งขึ้น Supabase
-- **Client-Generated ID:** ใช้ UUIDv7 ทุกตาราง ไม่ต้องพึ่ง ID จากเซิร์ฟเวอร์
-- **Append-Only Audit & Ledger:** `stock_movements`, `payments`, และ `audit_log` ห้ามแก้ไขหรือลบทิ้ง การปรับปรุงทำด้วยการเพิ่มรายการกลับยอด
-- **สต็อกคำนวณจากยอดเคลื่อนไหว:** ยอดคงเหลือคือผลรวมของ `stock_movements` (ตัดสต็อกเมื่อส่งเข้าครัว)
-- **ความแม่นยำของเงิน:** คำนวณในหน่วยสตางค์ (integer) เสมอ แปลงเป็นบาทเฉพาะตอนแสดงผลและบันทึก
-- **Security by RLS:** ทุกตารางมี `store_id` และบังคับสิทธิ์ตามบทบาทด้วย Postgres RLS เป็นด่านจริง
-- **Soft Delete:** ไม่ลบแถวจริง ใช้ `deleted_at` และซิงก์ข้อมูลด้วย `synced_at` จากเวลาเซิร์ฟเวอร์
+## Core Architecture Principles
+- **Offline-First:** UI reads and writes Dexie only. Every mutation writes to `outbox` in the same transaction, and the sync engine pushes changes to Supabase when online.
+- **Client-Generated IDs:** Every table uses UUIDv7 generated on the device rather than server-assigned IDs.
+- **Append-Only Ledger & Audit:** `stock_movements`, `payments`, and `audit_log` are never updated or deleted; adjustments are recorded as new reversing entries.
+- **Derived Inventory:** Current stock levels are computed as the sum of `stock_movements` (deducted when order lines are sent to the kitchen).
+- **Exact Money Math:** All monetary calculations run in integer satang (1/100 THB) in code and are converted to THB only for display and storage.
+- **RLS-Enforced Security:** Every row carries `store_id` with Postgres Row-Level Security enforcing role permissions on the server.
+- **Soft Deletes:** Rows are never hard-deleted; deletions set `deleted_at`, and incremental pulls sync by server `synced_at`.
 
-## บทบาทผู้ใช้
-| สิทธิ์การใช้งาน | `server` (เสิร์ฟ) | `cashier` (แคชเชียร์/หัวหน้ากะ) | `owner` (เจ้าของร้าน) |
+## Roles & Permissions
+| Capability | `server` | `cashier` | `owner` |
 | :--- | :---: | :---: | :---: |
-| เปิดโต๊ะ / สั่งอาหาร | ได้ | ได้ | ได้ |
-| รับชำระเงิน / Void / ส่วนลด / สต็อก / ปิดกะ | ไม่ได้ | ได้ | ได้ |
-| จัดการเมนู / สูตร / ราคา / รายงานกำไร / ผู้ใช้ | ไม่ได้ | ไม่ได้ | ได้ |
+| Open tables / take orders | Yes | Yes | Yes |
+| Take payment / void / discount / stock / close shift | No | Yes | Yes |
+| Manage menu / recipes / pricing / profit reports / staff | No | No | Yes |
 
-## โครงสร้างโฟลเดอร์
+## Project Structure
 ```text
 pos/
-├── app/                 # Web App (React + TypeScript + Vite PWA)
+├── app/                 # React + TypeScript + Vite PWA
 │   ├── src/
-│   │   ├── core.ts      # singleton: db, sync engine, session, write(), softDelete()
+│   │   ├── core.ts      # Singletons: db, sync engine, session, write(), softDelete()
 │   │   ├── db/          # Dexie schema, outbox, pull, sync engine, Supabase remote
-│   │   ├── lib/         # UUIDv7, money (สตางค์), PIN hash, voidBill
-│   │   ├── features/    # auth, staff, sync, review (และโมดูลสเต็ปถัดไป)
+│   │   ├── lib/         # UUIDv7, satang money math, PIN hash, voidBill
+│   │   ├── features/    # auth, staff, sync, review (plus upcoming step modules)
 │   │   └── components/
 │   └── scripts/
-│       └── db-test.mjs  # ทดสอบ migration และสิทธิ์ตามบทบาทบน PGlite
+│       └── db-test.mjs  # Migration + RLS role-permission test suite on PGlite
 ├── supabase/
 │   ├── migrations/      # SQL migrations (0001–0007)
-│   └── seed.sql         # ข้อมูลตัวอย่าง (รันหลัง bootstrap_store)
-├── docs/                # เอกสารสถาปัตยกรรม การตัดสินใจ และความคืบหน้า
-└── print-bridge/        # บริการรับ print_jobs ส่ง ESC/POS (สเต็ป 5)
+│   └── seed.sql         # Sample data (run after bootstrap_store)
+├── docs/                # Architecture, decisions, bill lifecycle, and progress docs
+└── print-bridge/        # Local print service forwarding print_jobs to ESC/POS (Step 5)
 ```
 
-## การติดตั้งและรันในเครื่อง
+## Getting Started
 
-1. ติดตั้ง dependencies ใน `app/`:
+1. Install dependencies in `app/`:
    ```bash
    cd app
    npm install
    ```
-2. สร้างไฟล์ `app/.env.local` จาก `app/.env.example` แล้วใส่ Supabase URL และ Publishable Key ของโปรเจกต์ (ห้าม commit `.env.local` หรือ service role key)
-3. รันคำสั่งพัฒนาและทดสอบในโฟลเดอร์ `app/`:
+2. Create `app/.env.local` from `app/.env.example` with your Supabase project URL and publishable key (never commit `.env.local` or service role keys).
+3. Run development and verification commands from `app/`:
    ```bash
-   npm run dev          # เริ่ม dev server (http://localhost:5173)
-   npm run typecheck    # ตรวจ TypeScript (tsc --noEmit)
-   npm run test         # รัน Unit Tests (Vitest)
-   npm run test:db      # รัน Migrations + ตรวจสิทธิ์ RLS บน PGlite
-   npm run build        # ตรวจ typecheck และ build production
+   npm run dev          # Start local dev server (http://localhost:5173)
+   npm run typecheck    # TypeScript check (tsc --noEmit)
+   npm run test         # Unit tests (Vitest)
+   npm run test:db      # Run all migrations + RLS checks on PGlite
+   npm run build        # Typecheck + production build
    ```
 
-## เอกสารเพิ่มเติม
-- [`docs/PROGRESS.md`](docs/PROGRESS.md) — สถานะความคืบหน้าและรายการงานค้าง
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — สถาปัตยกรรมระบบและกฎการซิงก์
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — บันทึกการตัดสินใจทางเทคนิค
-- [`docs/BILL_LIFECYCLE.md`](docs/BILL_LIFECYCLE.md) — วงจรชีวิตบิล การล็อกบิล และการ Void
+## Documentation
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — Current implementation status and backlog
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System architecture and sync rules
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — Technical and product decisions
+- [`docs/BILL_LIFECYCLE.md`](docs/BILL_LIFECYCLE.md) — Bill states, closed-bill locking, and void rules
