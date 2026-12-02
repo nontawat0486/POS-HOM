@@ -677,9 +677,61 @@ console.log('0008 step 4 order commands (pay_bill, cancel_bill, void_line, set_d
     cmd('owner', 'set_discount', { order_id: B2, discount_total: 5, reason: 'ลด' }), /bill_locked/)
 }
 
+console.log('0009 staff username + first/last name')
+{
+  const id = (n) => `99000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const SU1 = id(1), SU2 = id(2), SU3 = id(3), SU4 = id(4), SU5 = id(5)
+  await db.exec(`insert into auth.users values ('${SU1}','somchai@homprippri.local'),('${SU2}','a.b_c-1@homprippri.local'),('${SU3}','max32@homprippri.local'),('${SU4}','null1@test'),('${SU5}','null2@test')`)
+
+  // Valid usernames and full names
+  await ok('owner sets username and names on profile', 'owner',
+    `insert into profiles (user_id, store_id, display_name, username, first_name, last_name, role) values ('${SU1}','${s}','สมชาย','somchai','สมชาย','ใจดี','cashier')`)
+  await ok('username allows dot, underscore, hyphen in middle', 'owner',
+    `insert into profiles (user_id, store_id, display_name, username, first_name, last_name, role) values ('${SU2}','${s}','เอ','a.b_c-1','เอ','บี','server')`)
+  await ok('username allows 32 characters', 'owner',
+    `insert into profiles (user_id, store_id, display_name, username, first_name, last_name, role) values ('${SU3}','${s}','ยาว','${'a'.repeat(32)}','ยาว','มาก','server')`)
+  await ok('multiple profiles with null username allowed', 'owner',
+    `insert into profiles (user_id, store_id, display_name, username, role) values ('${SU4}','${s}','ว่าง1',null,'server'),('${SU5}','${s}','ว่าง2',null,'server')`)
+
+  // Invalid usernames rejected by profiles_username_chk
+  for (const [label, bad] of [
+    ['too short (2 chars)', `'ab'`],
+    ['too long (33 chars)', `'${'a'.repeat(33)}'`],
+    ['uppercase letters', `'Somchai'`],
+    ['leading dot', `'.somchai'`],
+    ['leading underscore', `'_somchai'`],
+    ['leading hyphen', `'-somchai'`],
+    ['consecutive dots', `'som..chai'`],
+    ['trailing dot', `'somchai.'`],
+    ['contains @', `'a@b'`],
+    ['contains space', `'som chai'`],
+    ['Thai characters', `'สมชาย'`],
+    ['trailing newline', `'somchai' || chr(10)`],
+  ]) {
+    await refused(`invalid username (${label})`, 'owner',
+      `update profiles set username = ${bad} where user_id = '${SU4}'`, /profiles_username_chk/)
+  }
+
+  // Case-insensitive uniqueness
+  await eq('profiles_username_uq indexes lower(username) where not null', null,
+    `select indexdef ~ 'lower\\(username\\)' and indexdef ~ 'username IS NOT NULL' from pg_indexes where indexname = 'profiles_username_uq'`, true)
+  await refused('duplicate username rejected', 'owner',
+    `update profiles set username = 'somchai' where user_id = '${SU4}'`, /profiles_username_uq/)
+
+  // Column-level SELECT grants: new columns readable, PIN secrets still hidden
+  await ok('server selects username, first_name, last_name from profiles', 'server',
+    `select user_id, store_id, display_name, username, first_name, last_name, role, active, created_at, updated_at, synced_at from profiles`)
+  await eq('new columns return expected values', 'server',
+    `select username || '/' || first_name || '/' || last_name from profiles where user_id = '${SU1}'`, 'somchai/สมชาย/ใจดี')
+  await denied('pin_hash still hidden after 0009', 'server', `select pin_hash from profiles`)
+  await denied('pin_fail_count still hidden after 0009', 'server', `select pin_fail_count from profiles`)
+  await denied('pin_locked_until still hidden after 0009', 'server', `select pin_locked_until from profiles`)
+  await denied('select * from profiles still denied', 'server', `select * from profiles`)
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
-for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`]]) {
+for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`]]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
@@ -692,7 +744,16 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0008, then 0007, then 0006, then 0005')
+console.log('rollbacks: 0009, then 0008, then 0007, then 0006, then 0005')
+try { await db.exec(sql('docs/rollback/0009_staff_username.down.sql')); pass++; console.log('  ok   0009 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0009 rollback runs =>', e.message) }
+await eq('0009 columns gone', null,
+  `select count(*)::int from information_schema.columns where table_name = 'profiles' and column_name in ('username','first_name','last_name')`, 0)
+await eq('0009 index and constraint gone', null,
+  `select (to_regclass('public.profiles_username_uq') is null and not exists (select 1 from pg_constraint where conname = 'profiles_username_chk'))::text`, 'true')
+await ok('profiles existing columns still readable after 0009 rollback', 'server',
+  `select user_id, store_id, display_name, role, active, created_at, updated_at, synced_at from profiles`)
+await denied('pin_hash still hidden after 0009 rollback', 'server', `select pin_hash from profiles`)
 await refusedFile('0008 rollback refuses while step 4 commands exist', 'docs/rollback/0008_order_commands.down.sql', /step 4 commands exist/)
 // Test only: clear step 4 commands behind triggers' back, leaving void_bill commands intact to verify 0008->0007 step
 await db.exec(`delete from commands where type in ('pay_bill','cancel_bill','void_line','set_discount')`)

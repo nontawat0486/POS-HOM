@@ -2407,3 +2407,20 @@ select:focus-visible {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.input-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.input-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-hint {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  color: var(--c-muted);
+}

@@ -52,7 +52,7 @@ export const SYNC_TABLES: SyncTable[] = [
     pk: ['user_id'],
     writeOp: 'update',
     // pin_hash and the lockout columns are not readable
-    columns: 'user_id,store_id,display_name,role,active,created_at,updated_at,synced_at',
+    columns: 'user_id,store_id,display_name,username,first_name,last_name,role,active,created_at,updated_at,synced_at',
   },
   { name: 'devices', pk: id },
   { name: 'categories', pk: id },

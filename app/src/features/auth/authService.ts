@@ -1,13 +1,16 @@
 // Account operations. These talk to Supabase directly because they cannot work offline:
 // logging in, creating the store, PIN changes and staff management. Everything else goes
 // through Dexie and the outbox.
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js'
 import { db, engine, session } from '../../core'
 import { clearBackoff } from '../../db/outbox'
 import type { DeviceInfo, LocalUser, Profile, Role } from '../../db/schema'
 import { checkPin, hashPin } from '../../lib/pinHash'
+import { loginIdentifierToEmail, normalizeUsername, validateStaffPassword, validateUsername } from '../../lib/username'
 import { clientFor, forgetClient, loginClient } from './clients'
 
-const PROFILE_COLUMNS = 'user_id,store_id,display_name,role,active,created_at,updated_at,synced_at'
+const PROFILE_COLUMNS =
+  'user_id,store_id,display_name,username,first_name,last_name,role,active,created_at,updated_at,synced_at'
 
 export const ROLE_LABEL: Record<Role, string> = {
   owner: 'เจ้าของ',
@@ -23,7 +26,7 @@ function fail(e: { message?: string; code?: string; status?: number } | null, fa
   if (/failed to fetch|network|load failed/i.test(msg)) {
     throw new UserError('เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง')
   }
-  if (/invalid login credentials/i.test(msg)) throw new UserError('อีเมลหรือรหัสผ่านไม่ถูกต้อง')
+  if (/invalid login credentials/i.test(msg)) throw new UserError('ชื่อผู้ใช้ อีเมล หรือรหัสผ่านไม่ถูกต้อง')
   if (/email not confirmed/i.test(msg)) throw new UserError('อีเมลนี้ยังไม่ได้ยืนยัน')
   if (/no user with this email/i.test(msg)) throw new UserError('ไม่พบบัญชีที่ใช้อีเมลนี้ ต้องสร้างบัญชีใน Supabase ก่อน')
   if (/already belongs to a store/i.test(msg)) throw new UserError('บัญชีนี้อยู่ในร้านแล้ว')
@@ -43,8 +46,10 @@ async function fetchProfile(userId: string): Promise<Profile | null> {
 }
 
 /** Password login. Returns the profile, or null when the account is not attached to a store yet. */
-export async function signIn(email: string, password: string): Promise<{ userId: string; profile: Profile | null }> {
-  const { data, error } = await loginClient().auth.signInWithPassword({ email: email.trim(), password })
+export async function signIn(identifier: string, password: string): Promise<{ userId: string; profile: Profile | null }> {
+  const email = loginIdentifierToEmail(identifier)
+  if (!email) throw new UserError('กรุณากรอกชื่อผู้ใช้หรืออีเมล')
+  const { data, error } = await loginClient().auth.signInWithPassword({ email, password })
   if (error || !data.session || !data.user) fail(error, 'เข้าสู่ระบบไม่สำเร็จ')
 
   const userId = data.user.id
@@ -171,17 +176,98 @@ export async function cancelLogin(userId: string): Promise<void> {
   if (!(await db.local_users.get(userId))) await dropSession(userId)
 }
 
-// ----- Staff (owner only; enforced by the database) -----
+// ----- Staff (owner only; enforced by Edge Function and database) -----
 
-export async function addStaff(email: string, displayName: string, role: Role): Promise<void> {
+export type StaffRole = Extract<Role, 'cashier' | 'server'>
+
+export interface CreateStaffInput {
+  username: string
+  password: string
+  firstName: string
+  lastName: string
+  displayName?: string
+  role: StaffRole
+}
+
+export interface CreatedStaff {
+  user_id: string
+  username: string
+  first_name: string
+  last_name: string
+  display_name: string
+  role: StaffRole
+}
+
+export function validateCreateStaffInput(input: CreateStaffInput): string | null {
+  const firstName = input.firstName.trim()
+  if (!firstName) return 'กรุณากรอกชื่อจริง'
+  if (firstName.length > 80) return 'ชื่อจริงต้องไม่เกิน 80 ตัวอักษร'
+
+  const lastName = input.lastName.trim()
+  if (!lastName) return 'กรุณากรอกนามสกุล'
+  if (lastName.length > 80) return 'นามสกุลต้องไม่เกิน 80 ตัวอักษร'
+
+  const displayName = (input.displayName ?? '').trim()
+  if (displayName.length > 80) return 'ชื่อที่แสดงต้องไม่เกิน 80 ตัวอักษร'
+
+  const usernameErr = validateUsername(input.username)
+  if (usernameErr) return usernameErr
+
+  const passwordErr = validateStaffPassword(input.password)
+  if (passwordErr) return passwordErr
+
+  if (input.role !== 'cashier' && input.role !== 'server') {
+    return 'บทบาทต้องเป็นแคชเชียร์หรือพนักงานเสิร์ฟ'
+  }
+  return null
+}
+
+async function throwFunctionError(error: unknown): Promise<never> {
+  if (error instanceof FunctionsFetchError) {
+    throw new UserError('เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง')
+  }
+  if (error instanceof FunctionsRelayError) {
+    throw new UserError('ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง')
+  }
+  if (error instanceof FunctionsHttpError) {
+    const res = error.context as Response | undefined
+    let body: { error?: string; code?: string; message?: string } | null = null
+    try {
+      if (res) body = (await res.json()) as { error?: string; code?: string; message?: string }
+    } catch {
+      body = null
+    }
+    if (res?.status === 401) throw new UserError('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง')
+    if (res?.status === 403) throw new UserError(body?.error || 'เฉพาะเจ้าของร้านเท่านั้นที่เพิ่มพนักงานได้')
+    if (body?.error) throw new UserError(body.error)
+    throw new UserError(body?.message ? `เพิ่มพนักงานไม่สำเร็จ (${body.message})` : 'เพิ่มพนักงานไม่สำเร็จ')
+  }
+  fail(error as { message?: string }, 'เพิ่มพนักงานไม่สำเร็จ')
+}
+
+export async function createStaff(input: CreateStaffInput): Promise<CreatedStaff> {
   const me = requireActive()
-  const { error } = await clientFor(me).rpc('add_staff', {
-    p_email: email.trim(),
-    p_display_name: displayName.trim(),
-    p_role: role,
+  const validationErr = validateCreateStaffInput(input)
+  if (validationErr) throw new UserError(validationErr)
+
+  const first_name = input.firstName.trim()
+  const last_name = input.lastName.trim()
+  const display_name = input.displayName?.trim() || first_name
+  const username = normalizeUsername(input.username)
+
+  const { data, error } = await clientFor(me).functions.invoke('create-staff', {
+    body: {
+      username,
+      password: input.password,
+      first_name,
+      last_name,
+      display_name,
+      role: input.role,
+    },
   })
-  if (error) fail(error, 'เพิ่มพนักงานไม่สำเร็จ')
+  if (error) await throwFunctionError(error)
   engine.kick()
+  return data as CreatedStaff
 }
 
 export async function resetStaffPin(userId: string): Promise<void> {

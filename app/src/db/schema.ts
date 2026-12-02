@@ -75,6 +75,9 @@ export interface Profile {
   user_id: string
   store_id: string
   display_name: string
+  username: string | null
+  first_name: string | null
+  last_name: string | null
   role: Role
   active: boolean
   created_at: string

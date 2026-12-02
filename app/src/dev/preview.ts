@@ -34,14 +34,39 @@ export async function seedPreview(db: PosDB): Promise<void> {
 
   await db.transaction('rw', db.tables, async () => {
     await db.stores.put({ id: S, name: 'หอมพริบพรี', promptpay_id: '0812345678', promptpay_kind: 'phone', vat_registered: false, created_at: now })
-    const people: [string, string, 'owner' | 'cashier' | 'server'][] = [
-      [U.owner, 'สมชาย', 'owner'],
-      [U.cashier, 'น้อย', 'cashier'],
-      [U.server, 'สมศรี', 'server'],
+    const people: {
+      id: string
+      displayName: string
+      username: string
+      firstName: string
+      lastName: string
+      role: 'owner' | 'cashier' | 'server'
+    }[] = [
+      { id: U.owner, displayName: 'สมชาย', username: 'somchai', firstName: 'สมชาย', lastName: 'ใจดี', role: 'owner' },
+      { id: U.cashier, displayName: 'น้อย', username: 'noi', firstName: 'น้อย', lastName: 'สุขใจ', role: 'cashier' },
+      { id: U.server, displayName: 'สมศรี', username: 'somsri', firstName: 'สมศรี', lastName: 'มานะ', role: 'server' },
     ]
-    for (const [id, name, role] of people) {
-      await db.local_users.put({ user_id: id, store_id: S, display_name: name, role, pin_salt: pin.salt, pin_hash: pin.hash })
-      await db.profiles.put({ user_id: id, store_id: S, display_name: name, role, active: true, created_at: now, updated_at: now })
+    for (const p of people) {
+      await db.local_users.put({
+        user_id: p.id,
+        store_id: S,
+        display_name: p.displayName,
+        role: p.role,
+        pin_salt: pin.salt,
+        pin_hash: pin.hash,
+      })
+      await db.profiles.put({
+        user_id: p.id,
+        store_id: S,
+        display_name: p.displayName,
+        username: p.username,
+        first_name: p.firstName,
+        last_name: p.lastName,
+        role: p.role,
+        active: true,
+        created_at: now,
+        updated_at: now,
+      })
     }
     await db.devices.bulkPut([
       { id: D.a, store_id: S, code: 'A', name: 'แคชเชียร์', created_at: now, updated_at: now, deleted_at: null },

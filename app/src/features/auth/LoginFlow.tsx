@@ -24,7 +24,7 @@ export function LoginFlow({ onCancel }: Props) {
   const [step, setStep] = useState<Step>({ name: 'password' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [storeName, setStoreName] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -56,7 +56,7 @@ export function LoginFlow({ onCancel }: Props) {
     const submit = (e: FormEvent) => {
       e.preventDefault()
       void run(async () => {
-        const { userId, profile } = await signIn(email, password)
+        const { userId, profile } = await signIn(identifier, password)
         if (profile) await afterProfile(profile)
         else setStep({ name: 'store', userId })
       })
@@ -68,10 +68,19 @@ export function LoginFlow({ onCancel }: Props) {
         <h1>เข้าสู่ระบบ</h1>
         <p className="muted">ใช้ครั้งแรกบนเครื่องนี้เท่านั้น ครั้งต่อไปใช้ PIN</p>
         <label className="field">
-          อีเมล
+          ชื่อผู้ใช้ หรือ อีเมล
           <span className="input">
-            <Icon name="mail" />
-            <input type="email" autoComplete="username" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Icon name="user" />
+            <input
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+            />
           </span>
         </label>
         <label className="field">

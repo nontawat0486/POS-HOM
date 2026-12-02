@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0008` apply แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0009` apply แล้ว, Edge Function `create-staff` deploy แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
 | 3 | เมนู ตัวเลือก สูตร | เสร็จ (2 ธ.ค. 2026: `features/menu/`, Vitest 135/135, PGlite 338/338, `vite build`, Claude `Reviewer` Pass, `EndUsersTest` 8/8 Pass บน `pos-preview`) |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | เสร็จ (2 ธ.ค. 2026: `0008_order_commands.sql` apply ขึ้น Supabase แล้ว + Vitest 159/159 + PGlite 387/387 + `vite build` + Claude `Reviewer` Pass + `EndUsersTest` 8/8 Pass + เก็บ 3 จุดเล็กแล้ว) |
@@ -31,14 +31,14 @@
 - Auth: login ครั้งแรกด้วยรหัสผ่าน, สร้างร้าน, ตั้ง PIN, หน้าล็อกเลือกชื่อ + PIN (ใช้ออฟไลน์ได้), session แยกรายคน
 - ลงทะเบียนเครื่อง (เลือกจากรายการ หรือเจ้าของเพิ่มใหม่)
 - shell: แถบสถานะออนไลน์/ออฟไลน์, จำนวนรอส่ง, จำนวนส่งไม่ผ่าน, ชื่อผู้ใช้, ปุ่มสลับผู้ใช้
-- หน้า "พนักงาน" (owner): เพิ่มด้วยอีเมล, รีเซ็ต PIN
+- หน้า "พนักงาน" (owner): สร้างบัญชีพนักงานจากในแอปโดยตรง (ชื่อจริง นามสกุล ชื่อที่แสดง ชื่อผู้ใช้ รหัสผ่านเริ่มต้น บทบาท `server`/`cashier` ผ่าน Edge Function `create-staff`), รีเซ็ต PIN
 - หน้า "สถานะการส่งข้อมูล": รายการที่เซิร์ฟเวอร์ไม่รับ + ลองส่งใหม่
-- `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`
+- `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`, `username.ts` (แปลงชื่อผู้ใช้ ↔ `<username>@homprippri.local` และตรวจรูปแบบชื่อผู้ใช้/รหัสผ่าน)
 
 ## การทดสอบ
 - `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `npm run test` (Vitest 159 ข้อ, 12 ไฟล์): `billNo` (เลขบิลแยกต่อเครื่อง/รีเซ็ตรายวัน), `promptpay` (EMVCo payload + CRC-16/CCITT-FALSE + QR SVG ในเครื่อง), `stock` (ตัดสต็อก `made`/`retail` + `sale_return`), `orderCommands` (`pay_bill` รวมกัน `unsent_lines`, `cancel_bill`, `void_line` รวมเคสกันคืนสต็อกซ้ำผ่าน `pushOutbox`+`pullAll`, `set_discount`, `sendLinesToKitchen`, สรุปกะและส่วนต่างเป็นสตางค์, role guard ใน `core.ts`, chained undo/blocker, ไม่แสดง/ไม่ซ้ำ `ความหวาน` เมื่อมีกลุ่มตัวเลือกและแยกข้อความ Void PromptPay/เงินสด), `outbox`, `pull`, `syncEngine`, `review`, `menu`, `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
-- `npm run test:db` (PGlite 387 ข้อ): migration `0001`–`0008` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + Step 4 commands (`pay_bill` รวม `unsent_lines`, `cancel_bill`, `void_line` ใช้ `return_id` จากเครื่อง, `set_discount`) + rollback `0008`→`0007`→`0006`→`0005`
+- `npm run test` (Vitest 169 ข้อ, 14 ไฟล์): `username` (ตรวจรูปแบบชื่อผู้ใช้/รหัสผ่านและแปลงเป็นอีเมล), `authService` (`signIn` ด้วยชื่อผู้ใช้/อีเมล และ `createStaff` ผ่าน Edge Function + `FunctionsHttpError`), `billNo` (เลขบิลแยกต่อเครื่อง/รีเซ็ตรายวัน), `promptpay` (EMVCo payload + CRC-16/CCITT-FALSE + QR SVG ในเครื่อง), `stock` (ตัดสต็อก `made`/`retail` + `sale_return`), `orderCommands` (`pay_bill` รวมกัน `unsent_lines`, `cancel_bill`, `void_line` รวมเคสกันคืนสต็อกซ้ำผ่าน `pushOutbox`+`pullAll`, `set_discount`, `sendLinesToKitchen`, สรุปกะและส่วนต่างเป็นสตางค์, role guard ใน `core.ts`, chained undo/blocker, ไม่แสดง/ไม่ซ้ำ `ความหวาน` เมื่อมีกลุ่มตัวเลือกและแยกข้อความ Void PromptPay/เงินสด), `outbox`, `pull`, `syncEngine`, `review`, `menu`, `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
+- `npm run test:db` (PGlite 417 ข้อ): migration `0001`–`0009` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + Step 4 commands (`pay_bill` รวม `unsent_lines`, `cancel_bill`, `void_line` ใช้ `return_id` จากเครื่อง, `set_discount`) + `0009` username constraints/uniqueness/column grants + rollback `0009`→`0008`→`0007`→`0006`→`0005`
 - `npm run build`: ผ่าน (`vite build` + PWA precache)
 - ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
   - หน้า login จริง: ผ่าน (`1024×768` และ `768×1024`), login ผิดได้ข้อความไทยจาก Supabase จริง
@@ -71,7 +71,7 @@
 - Realtime ส่ง event จริง
 - ร้านอื่นมองไม่เห็นข้อมูลกัน: ทดสอบบน Postgres 16 ในสเต็ป 1 ยังไม่อยู่ในชุดทดสอบ PGlite
 - policy ของ owner แบบครบทุกตาราง, flow ของ orders/payments ทั้งเส้น
-- `EndUsersTest` บนเบราว์เซอร์สำหรับสเต็ป 4 (`?db=pos-preview&reset=1` แนวนอน `1024×768` และแนวตั้ง `768×1024`) และ apply `0008_order_commands.sql` ขึ้น Supabase จริง (ต้องขออนุมัติเจ้าของก่อน)
+- **Staff Username + First/Last Name onboarding**: apply `0009_staff_username.sql` และ deploy Edge Function `create-staff` ขึ้น Supabase จริงแล้ว, ผ่าน `typecheck`, Vitest 169/169, PGlite 417/417, `vite build`, Claude `Reviewer`, และ `EndUsersTest` 5/5 บน `pos-preview` — เหลือทดสอบสร้างพนักงานจริง 1 คนและล็อกอินด้วย `<username>@homprippri.local` กับ Supabase Auth จริง
 
 ## งานค้างของสเต็ป 2
 - ไอคอน PWA มีแค่ `icon.svg` iOS ต้องการ PNG 180x180 สำหรับ apple-touch-icon

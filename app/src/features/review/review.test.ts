@@ -590,8 +590,8 @@ describe('loadLookup (Reviewer item 9)', () => {
     ])
     await db.local_users.put({ user_id: 'u1', store_id: 's1', display_name: 'สมศรี', role: 'server', pin_salt: null, pin_hash: null })
     await db.profiles.bulkPut([
-      { user_id: 'u1', store_id: 's1', display_name: 'สมศรี (ใหม่)', role: 'server', active: true, created_at: '', updated_at: '' },
-      { user_id: 'u-null', store_id: 's1', display_name: null as unknown as string, role: 'server', active: true, created_at: '', updated_at: '' },
+      { user_id: 'u1', store_id: 's1', display_name: 'สมศรี (ใหม่)', username: null, first_name: null, last_name: null, role: 'server', active: true, created_at: '', updated_at: '' },
+      { user_id: 'u-null', store_id: 's1', display_name: null as unknown as string, username: null, first_name: null, last_name: null, role: 'server', active: true, created_at: '', updated_at: '' },
     ])
     await db.sync_conflicts.put(conflict({ winner_by: 'u1', loser_by: null, winner_device_id: 'dev-a', loser_device_id: null }))
     await db.outbox.bulkAdd([
