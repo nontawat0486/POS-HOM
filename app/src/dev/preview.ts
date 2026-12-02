@@ -51,9 +51,71 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-t5', store_id: S, name: '5', sort_order: 5 },
       { id: 'preview-t2', store_id: S, name: '2', sort_order: 2 },
     ])
+    await db.table('categories').bulkPut([
+      { id: 'preview-cat1', store_id: S, name: 'กาแฟ', sort_order: 1, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-cat2', store_id: S, name: 'อาหารจานเดียว', sort_order: 2, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-cat3', store_id: S, name: 'เบเกอรี่', sort_order: 3, active: true, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('stock_items').bulkPut([
+      { id: 'preview-s1', store_id: S, name: 'เมล็ดกาแฟ', unit: 'g', barcode: null, reorder_point: 500, avg_cost: 0.8, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s2', store_id: S, name: 'นมวัว', unit: 'ml', barcode: null, reorder_point: 2000, avg_cost: 0.05, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s3', store_id: S, name: 'นมโอ๊ต', unit: 'ml', barcode: null, reorder_point: 1000, avg_cost: 0.1, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s4', store_id: S, name: 'น้ำแข็ง', unit: 'g', barcode: null, reorder_point: 3000, avg_cost: 0.01, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s5', store_id: S, name: 'ข้าวสวย', unit: 'g', barcode: null, reorder_point: 3000, avg_cost: 0.03, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s6', store_id: S, name: 'กุ้งสด', unit: 'g', barcode: null, reorder_point: 1000, avg_cost: 0.3, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s7', store_id: S, name: 'ชีสเค้ก (ชิ้น)', unit: 'ชิ้น', barcode: null, reorder_point: 4, avg_cost: 35, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s8', store_id: S, name: 'ผงมัทฉะ', unit: 'g', barcode: null, reorder_point: 300, avg_cost: 2.5, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+    ])
     await db.table('menu_items').bulkPut([
-      { id: 'preview-m1', store_id: S, name: 'ข้าวผัดกุ้ง' },
-      { id: 'preview-m2', store_id: S, name: 'ลาเต้เย็น' },
+      { id: 'preview-m1', store_id: S, category_id: 'preview-cat2', name: 'ข้าวผัดกุ้ง', kind: 'made', retail_stock_item_id: null, base_price: 65, active: true, sort_order: 1, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m2', store_id: S, category_id: 'preview-cat1', name: 'ลาเต้เย็น', kind: 'made', retail_stock_item_id: null, base_price: 55, active: true, sort_order: 2, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m3', store_id: S, category_id: 'preview-cat1', name: 'อเมริกาโน่', kind: 'made', retail_stock_item_id: null, base_price: 50, active: true, sort_order: 3, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m4', store_id: S, category_id: 'preview-cat3', name: 'ชีสเค้ก', kind: 'retail', retail_stock_item_id: 'preview-s7', base_price: 85, active: true, sort_order: 4, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m5', store_id: S, category_id: 'preview-cat2', name: 'กะเพราหมูสับ', kind: 'made', retail_stock_item_id: null, base_price: 60, active: true, sort_order: 5, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m6', store_id: S, category_id: 'preview-cat1', name: 'มัทฉะลาเต้', kind: 'made', retail_stock_item_id: null, base_price: 70, active: false, sort_order: 6, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('item_variants').bulkPut([
+      { id: 'preview-v1', store_id: S, menu_item_id: 'preview-m2', name: 'ปกติ', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-v2', store_id: S, menu_item_id: 'preview-m2', name: 'แก้วใหญ่', price_delta: 10, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-v3', store_id: S, menu_item_id: 'preview-m3', name: 'ร้อน', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-v4', store_id: S, menu_item_id: 'preview-m3', name: 'เย็น', price_delta: 5, active: true, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('modifier_groups').bulkPut([
+      { id: 'preview-g1', store_id: S, name: 'ชนิดนม', min_select: 0, max_select: 1, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-g2', store_id: S, name: 'ท็อปปิ้ง', min_select: 0, max_select: 3, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-g3', store_id: S, name: 'ความหวาน', min_select: 1, max_select: 1, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('modifiers').bulkPut([
+      { id: 'preview-mod1', store_id: S, group_id: 'preview-g1', name: 'นมโอ๊ต', price_delta: 10, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-mod2', store_id: S, group_id: 'preview-g2', name: 'เพิ่มช็อตกาแฟ', price_delta: 15, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-mod3', store_id: S, group_id: 'preview-g3', name: 'หวานปกติ', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-mod4', store_id: S, group_id: 'preview-g3', name: 'หวานน้อย', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-mod5', store_id: S, group_id: 'preview-g3', name: 'ไม่หวาน', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('modifier_effects').bulkPut([
+      { id: 'preview-ef1', store_id: S, modifier_id: 'preview-mod1', stock_item_id: 'preview-s2', qty: -150, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-ef2', store_id: S, modifier_id: 'preview-mod1', stock_item_id: 'preview-s3', qty: 150, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-ef3', store_id: S, modifier_id: 'preview-mod2', stock_item_id: 'preview-s1', qty: 9, created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('item_modifier_groups').bulkPut([
+      { store_id: S, menu_item_id: 'preview-m2', group_id: 'preview-g1', created_at: now, updated_at: now, deleted_at: null },
+      { store_id: S, menu_item_id: 'preview-m2', group_id: 'preview-g2', created_at: now, updated_at: now, deleted_at: null },
+      { store_id: S, menu_item_id: 'preview-m2', group_id: 'preview-g3', created_at: now, updated_at: now, deleted_at: null },
+      { store_id: S, menu_item_id: 'preview-m3', group_id: 'preview-g2', created_at: now, updated_at: now, deleted_at: null },
+      { store_id: S, menu_item_id: 'preview-m3', group_id: 'preview-g3', created_at: now, updated_at: now, deleted_at: null },
+    ])
+    await db.table('recipes').bulkPut([
+      { id: 'preview-r1', store_id: S, menu_item_id: 'preview-m1', variant_id: null, stock_item_id: 'preview-s5', qty: 200, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r2', store_id: S, menu_item_id: 'preview-m1', variant_id: null, stock_item_id: 'preview-s6', qty: 80, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r3', store_id: S, menu_item_id: 'preview-m2', variant_id: null, stock_item_id: 'preview-s1', qty: 18, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r4', store_id: S, menu_item_id: 'preview-m2', variant_id: null, stock_item_id: 'preview-s2', qty: 150, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r5', store_id: S, menu_item_id: 'preview-m2', variant_id: null, stock_item_id: 'preview-s4', qty: 100, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r6', store_id: S, menu_item_id: 'preview-m2', variant_id: 'preview-v2', stock_item_id: 'preview-s1', qty: 9, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r7', store_id: S, menu_item_id: 'preview-m2', variant_id: 'preview-v2', stock_item_id: 'preview-s2', qty: 50, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r8', store_id: S, menu_item_id: 'preview-m3', variant_id: null, stock_item_id: 'preview-s1', qty: 18, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r9', store_id: S, menu_item_id: 'preview-m3', variant_id: 'preview-v4', stock_item_id: 'preview-s4', qty: 100, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r10', store_id: S, menu_item_id: 'preview-m6', variant_id: null, stock_item_id: 'preview-s8', qty: 20, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-r11', store_id: S, menu_item_id: 'preview-m6', variant_id: null, stock_item_id: 'preview-s2', qty: 150, created_at: now, updated_at: now, deleted_at: null },
     ])
 
     const orders: Row[] = [

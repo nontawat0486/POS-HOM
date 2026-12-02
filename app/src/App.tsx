@@ -10,6 +10,7 @@ import { LoginFlow } from './features/auth/LoginFlow'
 import { getDevice } from './features/auth/authService'
 import { isConfigured } from './features/auth/clients'
 import { StaffPage } from './features/staff/StaffPage'
+import { MenuPage } from './features/menu/MenuPage'
 import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
 import { useReviewCounts } from './features/review/useReview'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
@@ -85,14 +86,25 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'staff' | 'sync' | 'review'
+type Page = 'home' | 'menu' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
+  const [editingMenu, setEditingMenu] = useState(false)
   const [reviewTab, setReviewTab] = useState<ReviewTab>('conflicts')
   const review = useReviewCounts()
   // Role checks here only hide buttons; the database enforces the real rules
   const isOwner = user.role === 'owner'
+  const ownerOnly = page === 'menu' || page === 'staff' || page === 'review'
+  const activePage: Page = !isOwner && ownerOnly ? 'home' : page
+
+  useEffect(() => {
+    if (!isOwner && ownerOnly) setPage('home')
+  }, [isOwner, ownerOnly])
+
+  useEffect(() => {
+    if (activePage !== 'menu') setEditingMenu(false)
+  }, [activePage])
 
   // Opens the tab that has something; conflicts first when both do (spec 3.1)
   function openReview() {
@@ -104,7 +116,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
     <div className="shell">
       <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
       <main className="content">
-        {page !== 'home' && (
+        {activePage !== 'home' && !(activePage === 'menu' && editingMenu) && (
           <div className="page">
             <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
               <Icon name="left" />
@@ -112,7 +124,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
             </button>
           </div>
         )}
-        {page === 'home' && (
+        {activePage === 'home' && (
           <section className="page">
             <h1>หน้าหลัก</h1>
             <div className="tile-grid">
@@ -120,6 +132,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
               <Tile icon="utensils" label="ครัว" />
               <Tile icon="box" label="สต็อก" />
               <Tile icon="chart" label="รายงาน" />
+              {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => setPage('menu')} />}
               {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
               {isOwner && (
                 <Tile
@@ -134,9 +147,10 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
             </div>
           </section>
         )}
-        {page === 'staff' && isOwner && <StaffPage user={user} />}
-        {page === 'sync' && <SyncIssuesPage role={user.role} />}
-        {page === 'review' && isOwner && <ReviewPage key={reviewTab} user={user} device={device} initialTab={reviewTab} />}
+        {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
+        {activePage === 'staff' && isOwner && <StaffPage user={user} />}
+        {activePage === 'sync' && <SyncIssuesPage role={user.role} />}
+        {activePage === 'review' && isOwner && <ReviewPage key={reviewTab} user={user} device={device} initialTab={reviewTab} />}
       </main>
     </div>
   )

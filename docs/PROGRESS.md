@@ -6,7 +6,7 @@
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
 | 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0007` apply แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว 1 ธ.ค. 2026) |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
-| 3 | เมนู ตัวเลือก สูตร | ออกแบบเสร็จ รอเจ้าของอนุมัติดีไซน์ (`docs/design/step3-menu/`, Canva `DAHcgBt0SoY`) |
+| 3 | เมนู ตัวเลือก สูตร | เสร็จ (2 ธ.ค. 2026: `features/menu/`, Vitest 135/135, PGlite 338/338, `vite build`, Claude `Reviewer` Pass, `EndUsersTest` 8/8 Pass บน `pos-preview`) |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | ยังไม่เริ่ม |
 | 5 | KDS + print bridge | ยังไม่เริ่ม |
 | 6 | สต็อก | ยังไม่เริ่ม |
@@ -22,7 +22,7 @@
 1. ~~สร้างผู้ใช้คนแรกที่ Supabase Dashboard > Authentication > Users~~ เสร็จแล้ว (`owner` + `stores` + `profiles` + PIN + เครื่อง `AA`)
 2. ~~รัน `supabase/seed.sql`~~ เสร็จแล้ว 1 ธ.ค. 2026 (หมวดหมู่ 3, วัตถุดิบ 6, เมนู 3, โต๊ะ T1–T3, เครื่อง A)
 3. ทดสอบ login จริงที่ `http://localhost:5173` เพื่อยืนยัน push/pull กับ Supabase จริง (ยังค้าง)
-4. ตรวจและอนุมัติดีไซน์สเต็ป 3 (`docs/design/step3-menu/spec.md`, `docs/design/step3-menu/mockup.html`, Canva `https://canva.link/gg88rospepgqu6y`) ก่อนส่ง `RestaurantDev` เขียนโค้ด
+4. ~~ตรวจและอนุมัติดีไซน์สเต็ป 3 (`docs/design/step3-menu/spec.md`, `docs/design/step3-menu/mockup.html`, Canva `https://canva.link/gg88rospepgqu6y`) ก่อนส่ง `RestaurantDev` เขียนโค้ด~~ อนุมัติและส่งพัฒนาแล้ว 2 ธ.ค. 2026
 
 ## สเต็ป 2: สิ่งที่มีแล้ว
 - `app/` Vite 8 + React 19 + TypeScript 7 + `vite-plugin-pwa` (service worker cache ตัวแอป)
@@ -37,18 +37,20 @@
 
 ## การทดสอบ
 - `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `npm run test` (Vitest 124 ข้อ, 7 ไฟล์): outbox, pull (cursor pin เฉพาะ pending + discard rewind), `syncEngine` (`pullUserId` auth actor + `resolveUserName`), `review` (`loadLookup` scoped reads), `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
+- `npm run test` (Vitest 135 ข้อ, 8 ไฟล์): outbox, pull (cursor pin เฉพาะ pending + discard rewind), `syncEngine` (`pullUserId` auth actor + `resolveUserName`), `review` (`loadLookup` scoped reads), `menu` (คำนวณสตางค์/ต้นทุน/กำไร/stock effects, ขอบเขตบนและตรวจชื่อ/วัตถุดิบซ้ำ, CRUD หมวดหมู่/เมนู/ขนาด/ตัวเลือก/สูตร ผ่าน `saveRow`/`saveRows`/`softDelete`, `seedPreview`), `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
 - `npm run test:db` (PGlite 338 ข้อ): migration `0001`–`0007` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + rollback `0007`→`0005`
+- `npm run build`: ผ่าน (`vite build` + PWA precache)
 - ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
   - หน้า login จริง: ผ่าน (`1024×768` และ `768×1024`), login ผิดได้ข้อความไทยจาก Supabase จริง
-  - โหมด Local DB (`?db=pos-preview&reset=1`): ผ่าน (PIN lock, สลับบทบาท owner/server, หน้า `ตรวจข้อมูล`, หน้า `สถานะการส่งข้อมูล` แสดงชื่อผู้ใช้ในแจ้งเตือน re-auth ถูกต้อง, หน้า `พนักงาน`, 0 console/page errors)
+  - โหมด Local DB (`?db=pos-preview&reset=1`, 1–2 ธ.ค. 2026): ผ่าน (PIN lock, สลับบทบาท owner/server, หน้า `ตรวจข้อมูล`, `สถานะการส่งข้อมูล`, `พนักงาน`, และ **สเต็ป 3 `จัดการเมนู` ครบ 8/8 ข้อ**: กรองหมวด, เปิด/หยุดขาย, แก้เมนู+เพิ่มขนาด `ปั่น`+บันทึก, เรียงหมวด `ขึ้น`/`ลง`, กล่องยืนยันลบหมวด, แท็บตัวเลือกเสริม/สูตร/ต้นทุน, แนวตั้ง `768×1024` ไม่ล้น, สิทธิ์ `server` ซ่อนปุ่ม `จัดการเมนู`, 0 console/page errors)
 
-## สเต็ป 3: สถานะล่าสุด (2 ธ.ค. 2026)
-- `UXDesigner` ออกแบบเสร็จแล้ว รอเจ้าของอนุมัติก่อนส่ง `RestaurantDev`:
-  - UI Spec: `docs/design/step3-menu/spec.md`
-  - Interactive HTML Mockup: `docs/design/step3-menu/mockup.html`
-  - Canva Presentation Mockup (5 สไลด์): https://canva.link/gg88rospepgqu6y (Design ID: `DAHcgBt0SoY`)
-- โอนย้ายโปรเจกต์หลักมาที่ Antigravity (`E:\AI_Workspace\Antigravity\projects\pos`) + ผูก GitHub `nontawat0486/POS-HOM` (`main`) + เชื่อม Supabase MCP (`POS_System`) + Claude CLI ทำหน้าที่ `Reviewer` (`sonnet` / `medium`) เรียบร้อยแล้ว
+## สเต็ป 3: สิ่งที่มีแล้ว (2 ธ.ค. 2026)
+- UI Spec & Mockup: `docs/design/step3-menu/spec.md`, `docs/design/step3-menu/mockup.html`, Canva (`DAHcgBt0SoY`)
+- หน้า `จัดการเมนู` (`owner` เท่านั้นใน `App.tsx`, กันสิทธิ์ non-owner ไม่ให้ค้างอยู่หน้าเมนู):
+  - `app/src/features/menu/menu.ts`: logic คำนวณราคา/ต้นทุน/กำไรขั้นต้นเป็นสตางค์ (รองรับ `avg_cost` 4 ตำแหน่งและ `modifier_effects` แบบมีเครื่องหมาย +/-), validation ภาษาไทย, CRUD ผ่าน `write()`/`writeBatch()`/`softDelete()` ใน `core.ts`, ใช้ `uuidv7()` และ `store_id` ทุกแถว (รวม composite key `(menu_item_id, group_id)` ของ `item_modifier_groups`)
+  - `app/src/features/menu/MenuPage.tsx`, `ModifiersTab.tsx`, `MenuItemEditor.tsx`, `ConfirmDialog.tsx`: 4 แท็บ (`รายการเมนู`, `หมวดหมู่`, `ตัวเลือกเสริม`, `สูตรและต้นทุน`) + หน้าแก้ไขเมนูเต็มหน้า (ข้อมูลพื้นฐาน `made`/`retail`, ขนาด/แบบ `item_variants`, ผูกกลุ่มตัวเลือก, สูตรหลัก+เฉพาะขนาด พร้อมประมาณการต้นทุน/กำไรเรียลไทม์), ใช้ไอคอน Lucide (`Icon.tsx`) และ token เดิมจาก `styles.css`
+  - `app/src/dev/preview.ts`: เพิ่มข้อมูลตัวอย่าง `categories`, `stock_items`, `menu_items`, `item_variants`, `modifier_groups`, `modifiers`, `modifier_effects`, `item_modifier_groups`, `recipes` ใน `pos-preview` โดยคง fixture เดิม (`preview-o1..o4`, `sync_conflicts`, `outbox`) ครบถ้วน
+  - `app/src/features/menu/menu.test.ts`: Vitest 11 ข้อ ผ่านครบ + เก็บงานตรวจจาก `Claude-Reviewer` (ปรับ `.badge` เป็น `18px`, จำกัดช่วงราคา/ปริมาณกัน overflow, กันชื่อขนาดซ้ำและวัตถุดิบซ้ำใน `modifier_effects`) + ผ่าน `EndUsersTest` 8/8 ข้อบน `?db=pos-preview&reset=1` แล้ว
 
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
