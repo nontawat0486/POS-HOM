@@ -4,7 +4,10 @@ import { softDelete, write, writeBatch } from '../../core'
 import type { BatchItem } from '../../db/repo'
 import type { PosDB, Row } from '../../db/schema'
 import { formatBaht, toBaht, toSatang } from '../../lib/money'
+import { calcServingIngredients } from '../../lib/stock'
 import { uuidv7 } from '../../lib/uuid'
+
+export { calcServingIngredients }
 
 export interface Category {
   id: string
@@ -238,42 +241,6 @@ export function calcUnitPriceSatang(
   let total = basePriceSatang + variantDeltaSatang
   for (const d of modifierDeltasSatang) total += d
   return total
-}
-
-/**
- * Net stock consumption per stock_item_id for 1 serving (positive = deducted from stock).
- * Aggregates base recipes + variant recipes + signed modifier_effects, omitting net 0 rows.
- */
-export function calcServingIngredients(
-  item: Pick<MenuItem, 'id' | 'kind' | 'retail_stock_item_id'>,
-  recipes: readonly Pick<Recipe, 'menu_item_id' | 'variant_id' | 'stock_item_id' | 'qty' | 'deleted_at'>[],
-  variantId: string | null,
-  modifierEffects: readonly Pick<ModifierEffect, 'modifier_id' | 'stock_item_id' | 'qty' | 'deleted_at'>[],
-  selectedModifierIds: readonly string[],
-): Map<string, number> {
-  const totals = new Map<string, number>()
-  const add = (stockId: string, delta: number) => {
-    const next = Math.round(((totals.get(stockId) ?? 0) + delta) * 1000) / 1000
-    if (next === 0) totals.delete(stockId)
-    else totals.set(stockId, next)
-  }
-
-  if (item.kind === 'retail') {
-    if (item.retail_stock_item_id) add(item.retail_stock_item_id, 1)
-    return totals
-  }
-
-  for (const r of recipes) {
-    if (r.deleted_at || r.menu_item_id !== item.id) continue
-    if (r.variant_id !== null && r.variant_id !== variantId) continue
-    add(r.stock_item_id, Number(r.qty))
-  }
-  const modSet = new Set(selectedModifierIds)
-  for (const ef of modifierEffects) {
-    if (ef.deleted_at || !modSet.has(ef.modifier_id)) continue
-    add(ef.stock_item_id, Number(ef.qty))
-  }
-  return totals
 }
 
 // ---------------------------------------------------------------------------

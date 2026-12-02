@@ -564,6 +564,19 @@ const RULE_TEXT: [string, string][] = [
   ['bill_no_delete', 'ลบบิลไม่ได้ ให้ยกเลิกบิลแทน'],
   ['line_no_delete', 'ลบรายการไม่ได้ ให้ยกเลิกรายการแทน'],
   ['line_locked', 'รายการนี้ส่งครัวแล้ว แก้ไม่ได้'],
+  ['total_mismatch', 'ยอดบิลเปลี่ยน ตรวจบิลแล้วชำระใหม่'],
+  ['bill_already_paid', 'บิลนี้ชำระแล้วจากเครื่องอื่น กรุณาคืนเงินลูกค้า'],
+  ['unsent_lines', 'ยังมีรายการที่ยังไม่ส่งเข้าครัว กรุณาส่งหรือลบก่อนชำระเงิน'],
+  ['bill_locked', 'บิลนี้ปิดไปแล้ว แก้ไม่ได้'],
+  ['pay_empty_bill', 'บิลนี้ยังไม่มีรายการอาหาร ชำระเงินไม่ได้'],
+  ['payment_sum_mismatch', 'ยอดรับชำระไม่ตรงกับยอดบิล'],
+  ['payment_required', 'กรุณาระบุยอดรับชำระ'],
+  ['payment_insufficient', 'เงินสดที่รับมาน้อยกว่ายอดชำระ'],
+  ['cancel_needs_reason', 'การยกเลิกบิลต้องใส่เหตุผล'],
+  ['discount_needs_reason', 'การให้ส่วนลดต้องใส่เหตุผล'],
+  ['bad_discount', 'ส่วนลดต้องไม่ติดลบ'],
+  ['discount_exceeds_total', 'ส่วนลดเกินยอดรวมของบิล'],
+  ['line_not_found', 'ไม่พบรายการอาหารนี้ในบิล'],
 ]
 
 /** The cause in plain Thai (spec 6.1); the server's own text is kept for the developer */
@@ -599,6 +612,10 @@ const ENTRY_LABEL: Record<string, { label: string; icon: IconName }> = {
 
 const COMMAND_LABEL: Record<string, string> = {
   void_bill: 'การ Void บิล',
+  pay_bill: 'การรับชำระเงิน',
+  cancel_bill: 'การยกเลิกบิล',
+  void_line: 'การยกเลิกรายการ',
+  set_discount: 'การแก้ส่วนลด',
 }
 
 /** The one field a change edits, when it edits exactly one we have a name for */

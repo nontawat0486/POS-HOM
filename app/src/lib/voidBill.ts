@@ -25,6 +25,8 @@ export interface QueuedCommand {
   /** Rows written on this tablet only (no outbox entry of their own) */
   effects: { table: string; row: Row }[]
   undo: CommandUndo
+  /** Additional outbox parent refs ("table|key") this command depends on */
+  parents?: string[]
 }
 
 export function buildVoidCommand(input: VoidInput): QueuedCommand {

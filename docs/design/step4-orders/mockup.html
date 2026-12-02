@@ -1,0 +1,1685 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POS-HOM Step 4 Mockup — หอมพริบพรี (ออเดอร์ โต๊ะ ชำระเงิน Void ปิดกะ)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Noto+Sans+Thai+Looped:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Exact brand tokens from app/src/styles.css ("หอมพริบพรี") */
+    :root {
+      --c-primary: #1e7a8c;
+      --c-primary-dark: #145866;
+      --c-primary-tint: #e1f3f2;
+      --c-teal: #29b4ad;
+      --c-gold: #d4b13f;
+      --c-gold-tint: #fbf3d7;
+      --c-bg: #f3f7f6;
+      --c-surface: #ffffff;
+      --c-ink: #15282c;
+      --c-muted: #4a5f63;
+      --c-line: #d3e0df;
+      --c-line-strong: #738a8d;
+      --c-disabled-bg: #e6eceb;
+      --c-success: #1d7a46;
+      --c-success-bg: #e2f3e8;
+      --c-warning: #8f4700;
+      --c-warning-bg: #ffeacc;
+      --c-danger: #b42318;
+      --c-danger-bg: #fde4e1;
+
+      --font-head: 'Mitr', 'Noto Sans Thai Looped', system-ui, sans-serif;
+      --font-body: 'Noto Sans Thai Looped', 'Noto Sans Thai', system-ui, sans-serif;
+      --fs-body: 18px;
+      --fs-btn: 20px;
+      --fs-lg: 22px;
+      --fs-val: 26px;
+      --fs-h2: 26px;
+      --fs-h1: 30px;
+      --fs-money: 36px;
+
+      --sp-2: 8px;
+      --sp-3: 12px;
+      --sp-4: 16px;
+      --sp-5: 24px;
+      --r-sm: 10px;
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-dialog: 24px;
+      --r-pill: 999px;
+      --shadow-1: 0 1px 2px rgba(21, 40, 44, 0.06), 0 4px 12px rgba(21, 40, 44, 0.06);
+      --shadow-2: 0 16px 40px rgba(21, 40, 44, 0.22);
+      --shadow-btn: 0 3px 0 var(--c-primary-dark);
+      --shadow-btn-danger: 0 3px 0 #7d1810;
+      --tap: 56px;
+      --tap-main: 64px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-body);
+      font-size: var(--fs-body);
+      line-height: 1.45;
+      color: var(--c-ink);
+      background: var(--c-bg);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    h1, h2, h3 { font-family: var(--font-head); font-weight: 500; margin: 0; }
+    h1 { font-size: var(--fs-h1); line-height: 1.25; }
+    h2 { font-size: var(--fs-h2); line-height: 1.3; }
+    p { margin: 0; }
+
+    .i {
+      width: 24px; height: 24px; flex: none;
+      stroke: currentColor; fill: none;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+
+    /* Demo switcher strip (hidden when ?clean=1) */
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--c-ink);
+      color: #fff;
+      font-size: 15px;
+      flex-wrap: wrap;
+    }
+    body.clean-mode .demo-bar { display: none; }
+    .demo-bar .demo-label {
+      font-family: var(--font-head);
+      color: var(--c-gold);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .demo-btn {
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: inherit;
+      font-size: 15px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .demo-btn.on {
+      background: var(--c-primary);
+      border-color: var(--c-teal);
+      font-weight: 700;
+    }
+    .demo-sep { flex: 1; }
+    .demo-toggle {
+      border: 1px solid rgba(255,255,255,0.32);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .demo-toggle.warn { background: var(--c-warning); border-color: #ffb86c; }
+
+    /* Shell */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 44px);
+    }
+    body.clean-mode .shell { height: 100vh; }
+
+    /* StatusBar (exact app/src/styles.css) */
+    .sbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--c-surface);
+      border-bottom: 4px solid var(--c-gold);
+      box-shadow: 0 2px 6px rgba(21, 40, 44, 0.06);
+      flex: none;
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+    .brand-emblem {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      background: var(--c-primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--c-gold);
+    }
+    .brand-name {
+      font-family: var(--font-head);
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--c-primary-dark);
+      line-height: 1.1;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--c-muted);
+      line-height: 1;
+    }
+    .sb-spacer { flex: 1; }
+    .sb-chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      min-height: 40px; padding: 0 12px;
+      border-radius: var(--r-pill);
+      background: var(--c-bg); border: 1px solid var(--c-line);
+      font-weight: 600; font-size: 17px; white-space: nowrap; color: var(--c-ink);
+    }
+    .chip-ok { background: var(--c-success-bg); color: var(--c-success); border-color: transparent; }
+    .chip-warn { background: var(--c-warning-bg); color: var(--c-warning); border-color: transparent; }
+    .chip-bad { background: var(--c-danger-bg); color: var(--c-danger); border-color: transparent; }
+    .sb-user { display: flex; align-items: center; gap: 10px; flex: none; }
+    .sb-who { display: flex; flex-direction: column; text-align: right; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+    .sb-who small { font-weight: 600; font-size: 15px; color: var(--c-primary-dark); }
+    .avatar-sm {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--c-primary-tint); color: var(--c-primary-dark);
+      display: grid; place-items: center;
+      font-family: var(--font-head); font-size: 20px; font-weight: 500;
+    }
+
+    /* Buttons */
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    .btn {
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: var(--fs-btn);
+      min-height: var(--tap);
+      padding: 0 18px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      color: var(--c-primary-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: translateY(2px); }
+    .btn-primary {
+      min-height: var(--tap-main);
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+    .btn-success {
+      min-height: var(--tap-main);
+      background: var(--c-success);
+      border-color: var(--c-success);
+      color: #fff;
+      box-shadow: 0 3px 0 #12522e;
+    }
+    .btn-danger {
+      min-height: var(--tap-main);
+      background: var(--c-danger);
+      border-color: var(--c-danger);
+      color: #fff;
+      box-shadow: var(--shadow-btn-danger);
+    }
+    .btn-danger-outline {
+      border-color: var(--c-danger);
+      color: var(--c-danger);
+      background: #fff;
+    }
+    .btn-soft {
+      border-color: var(--c-line);
+      background: var(--c-bg);
+      color: var(--c-ink);
+    }
+    .btn:disabled {
+      background: var(--c-disabled-bg);
+      border-color: var(--c-disabled-bg);
+      color: var(--c-muted);
+      box-shadow: none;
+    }
+
+    /* Badges (>= 18px per design rule) */
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 2px 12px;
+      border-radius: var(--r-pill);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--c-success-bg); color: var(--c-success); }
+    .badge-warn { background: var(--c-warning-bg); color: var(--c-warning); }
+    .badge-danger { background: var(--c-danger-bg); color: var(--c-danger); }
+    .badge-teal { background: var(--c-primary-tint); color: var(--c-primary-dark); }
+    .badge-neutral { background: var(--c-disabled-bg); color: var(--c-ink); }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 12px; }
+    .tab {
+      min-height: var(--tap);
+      padding: 0 20px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-weight: 700;
+      font-size: var(--fs-btn);
+      color: var(--c-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .tab.on {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+
+    /* Main Content Area */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px 24px;
+    }
+    .screen { display: none; height: 100%; }
+    .screen.active { display: block; }
+
+    /* Panels & Forms */
+    .panel {
+      background: var(--c-surface);
+      border: 1px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 18px 20px;
+    }
+    .input-box {
+      display: flex; align-items: center; gap: 10px;
+      min-height: 60px;
+      border: 2px solid var(--c-line-strong);
+      border-radius: var(--r-md);
+      background: #fff;
+      padding: 0 14px;
+    }
+    .input-box input {
+      flex: 1; min-width: 0; min-height: 54px;
+      border: 0; background: transparent;
+      font: inherit; font-size: var(--fs-btn); color: var(--c-ink);
+      outline: none;
+    }
+    .warnbox {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: var(--c-warning-bg); color: var(--c-warning);
+      border: 2px solid #e09a43;
+      padding: 12px 16px; border-radius: var(--r-md);
+      font-weight: 700; font-size: 18px;
+    }
+    .infobox {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: var(--c-primary-tint); color: var(--c-primary-dark);
+      padding: 10px 14px; border-radius: var(--r-md);
+      font-weight: 600; font-size: 18px;
+    }
+
+    /* Choice buttons */
+    .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .opt {
+      min-height: 64px; padding: 10px 14px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-weight: 700; font-size: var(--fs-btn);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; color: var(--c-ink); text-align: center;
+    }
+    .opt small { font-size: 16px; font-weight: 400; color: var(--c-muted); }
+    .opt.on {
+      border-color: var(--c-primary);
+      background: var(--c-primary-tint);
+      color: var(--c-primary-dark);
+      box-shadow: inset 0 0 0 1px var(--c-primary);
+    }
+
+    /* ================= SCREEN 1: TABLES ================= */
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+    }
+    .toolbar-right { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .section-title {
+      font-family: var(--font-head); font-size: 22px; font-weight: 500;
+      color: var(--c-ink); margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .tables-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .table-card {
+      min-height: 152px;
+      border-radius: var(--r-lg);
+      border: 2px solid var(--c-line);
+      background: var(--c-surface);
+      box-shadow: var(--shadow-1);
+      padding: 16px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      text-align: left; gap: 8px;
+    }
+    .table-card.busy {
+      border-color: var(--c-primary);
+      background: #f5fbfb;
+    }
+    .table-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .table-code { font-family: var(--font-head); font-size: 28px; font-weight: 600; color: var(--c-ink); }
+    .table-price { font-size: 28px; font-weight: 700; color: var(--c-primary-dark); }
+    .table-meta { font-size: 18px; color: var(--c-muted); display: flex; justify-content: space-between; gap: 8px; }
+
+    .takeaway-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .order-strip {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: var(--shadow-1);
+    }
+
+    /* ================= SCREEN 2: ORDER ================= */
+    .order-layout {
+      display: grid;
+      grid-template-columns: 1.32fr 1fr;
+      gap: 16px;
+      height: calc(100vh - 140px);
+    }
+    body.clean-mode .order-layout { height: calc(100vh - 96px); }
+    .order-col {
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .cat-bar {
+      display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .cat-pill {
+      min-height: 56px; padding: 0 18px;
+      border-radius: var(--r-pill);
+      border: 2px solid var(--c-line-strong);
+      background: #fff; font-weight: 700; font-size: 18px; color: var(--c-ink);
+    }
+    .cat-pill.on {
+      background: var(--c-primary-dark); border-color: var(--c-primary-dark); color: #fff;
+    }
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .menu-tile {
+      min-height: 112px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line);
+      background: var(--c-surface);
+      box-shadow: var(--shadow-1);
+      padding: 14px 16px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      text-align: left; gap: 6px;
+    }
+    .menu-tile:active:not(:disabled) { border-color: var(--c-primary); background: var(--c-primary-tint); }
+    .menu-tile.soldout {
+      background: var(--c-disabled-bg);
+      border-style: dashed;
+      color: var(--c-muted);
+      box-shadow: none;
+    }
+    .menu-name { font-weight: 700; font-size: 20px; line-height: 1.25; }
+    .menu-price { font-size: 24px; font-weight: 700; color: var(--c-primary-dark); }
+
+    .bill-panel {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      display: flex; flex-direction: column; min-height: 0;
+      overflow: hidden;
+    }
+    .bill-head {
+      padding: 12px 16px;
+      background: var(--c-primary-tint);
+      border-bottom: 1px solid var(--c-line);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .bill-lines {
+      flex: 1; overflow-y: auto;
+      padding: 10px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .bill-line {
+      border: 1px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 10px 12px;
+      background: #fff;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .bill-line.is-new { border-color: #e09a43; background: #fffdf8; }
+    .bill-line-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .bill-line-name { font-weight: 700; font-size: 19px; }
+    .bill-line-sub { font-size: 18px; color: var(--c-muted); }
+    .bill-line-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn-mini {
+      min-height: 44px; padding: 0 12px; border-radius: 12px;
+      border: 2px solid var(--c-line-strong); background: #fff;
+      font-weight: 700; font-size: 18px; color: var(--c-ink);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-mini.danger { border-color: var(--c-danger); color: var(--c-danger); }
+    .btn-mini.ok { border-color: var(--c-success); color: var(--c-success); background: var(--c-success-bg); }
+
+    .bill-foot {
+      border-top: 2px solid var(--c-line);
+      padding: 12px 14px;
+      background: #fafcfc;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .total-row { display: flex; justify-content: space-between; align-items: baseline; }
+    .total-money { font-size: 32px; font-weight: 700; color: var(--c-primary-dark); }
+    .bill-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* ================= SCREEN 3: PAYMENT ================= */
+    .two-col-screen {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .quick-cash {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .cash-btn {
+      min-height: 60px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-weight: 700; font-size: 22px; color: var(--c-ink);
+    }
+    .cash-btn.exact {
+      background: var(--c-primary-tint);
+      border-color: var(--c-primary);
+      color: var(--c-primary-dark);
+    }
+    .change-box {
+      border-radius: var(--r-md);
+      padding: 14px 18px;
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 12px 0;
+      font-weight: 700;
+    }
+    .change-box.ok { background: var(--c-success-bg); color: var(--c-success); border: 2px solid var(--c-success); }
+    .change-box.short { background: var(--c-danger-bg); color: var(--c-danger); border: 2px solid var(--c-danger); }
+    .qr-card {
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      background: #fff;
+      padding: 16px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      margin: 12px 0;
+    }
+    .pp-header {
+      background: #113566; color: #fff;
+      width: 100%; text-align: center;
+      padding: 8px 12px; border-radius: 10px;
+      font-family: var(--font-head); font-size: 20px; letter-spacing: 0.5px;
+    }
+
+    /* Thermal 80mm Receipt Preview */
+    .receipt {
+      position: relative;
+      background: #fff;
+      border: 2px dashed var(--c-line-strong);
+      border-radius: var(--r-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-1);
+      overflow: hidden;
+    }
+    .receipt-head { text-align: center; border-bottom: 1px dashed var(--c-line-strong); padding-bottom: 10px; margin-bottom: 10px; }
+    .receipt-row { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; font-size: 18px; }
+    .receipt-div { border-top: 1px dashed var(--c-line-strong); margin: 10px 0; }
+    .receipt-total { display: flex; justify-content: space-between; font-size: 24px; font-weight: 700; }
+
+    /* VOID Stamp */
+    .void-stamp {
+      position: absolute;
+      top: 42%; left: 50%;
+      transform: translate(-50%, -50%) rotate(-14deg);
+      border: 5px solid var(--c-danger);
+      color: var(--c-danger);
+      background: rgba(253, 228, 225, 0.88);
+      padding: 8px 24px;
+      border-radius: 12px;
+      text-align: center;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(180, 35, 24, 0.2);
+    }
+    .void-stamp-big {
+      font-family: var(--font-head);
+      font-size: 46px; font-weight: 600;
+      line-height: 1; letter-spacing: 4px;
+    }
+    .void-stamp-sub {
+      font-size: 18px; font-weight: 700; margin-top: 2px;
+    }
+
+    /* ================= SCREEN 4: VOID ================= */
+    .reason-chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 10px; }
+    .reason-chip {
+      min-height: 56px; padding: 0 16px;
+      border-radius: var(--r-pill);
+      border: 2px solid var(--c-line-strong);
+      background: #fff; font-weight: 600; font-size: 18px;
+    }
+    .reason-chip.on { background: var(--c-danger-bg); border-color: var(--c-danger); color: var(--c-danger); }
+
+    /* ================= SCREEN 5: SHIFT CLOSE ================= */
+    .sum-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--c-line);
+      font-size: 19px;
+    }
+    .sum-row:last-child { border-bottom: 0; }
+    .diff-card {
+      border-radius: var(--r-md);
+      padding: 16px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-weight: 700; font-size: 22px; margin: 14px 0;
+    }
+    .diff-ok { background: var(--c-success-bg); color: var(--c-success); border: 2px solid var(--c-success); }
+    .diff-over { background: var(--c-warning-bg); color: var(--c-warning); border: 2px solid var(--c-warning); }
+    .diff-short { background: var(--c-danger-bg); color: var(--c-danger); border: 2px solid var(--c-danger); }
+
+    /* Modal Overlay */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(21, 40, 44, 0.56);
+      display: none; place-items: center; padding: 16px; z-index: 50;
+    }
+    .overlay.open { display: grid; }
+    .dialog {
+      width: min(100%, 560px);
+      background: #fff;
+      border-radius: var(--r-dialog);
+      box-shadow: var(--shadow-2);
+      padding: 24px;
+      display: flex; flex-direction: column; gap: 14px;
+      max-height: 92vh; overflow-y: auto;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--c-ink); color: #fff;
+      padding: 12px 22px; border-radius: var(--r-pill);
+      font-weight: 700; font-size: 18px;
+      box-shadow: var(--shadow-2);
+      display: none; z-index: 60;
+    }
+    .toast.show { display: block; }
+
+    /* Role visibility */
+    body.role-server .co-only { display: none !important; }
+
+    /* Portrait 768x1024 responsive */
+    @media (max-width: 900px) {
+      .tables-grid { grid-template-columns: repeat(3, 1fr); }
+      .takeaway-grid { grid-template-columns: 1fr; }
+      .order-layout, .two-col-screen {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .bill-panel { max-height: 520px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Clean Top-Level View Switcher (supports ?screen=tables|order|payment|void|shift & ?clean=1) -->
+  <div class="demo-bar" id="demoBar">
+    <span class="demo-label">Step 4 Mockup:</span>
+    <button class="demo-btn on" data-screen="tables" onclick="goScreen('tables')">1. โต๊ะ & ออเดอร์</button>
+    <button class="demo-btn" data-screen="order" onclick="goScreen('order')">2. สั่งอาหาร</button>
+    <button class="demo-btn" data-screen="payment" onclick="goScreen('payment')">3. ชำระเงิน</button>
+    <button class="demo-btn" data-screen="void" onclick="goScreen('void')">4. Void บิล & ใบเสร็จ</button>
+    <button class="demo-btn" data-screen="shift" onclick="goScreen('shift')">5. ปิดกะ</button>
+    <span class="demo-sep"></span>
+    <button class="demo-toggle" id="roleToggle" onclick="toggleRole()">บทบาท: แคชเชียร์ (C)</button>
+    <button class="demo-toggle" id="netToggle" onclick="toggleNet()">เน็ต: ออนไลน์</button>
+  </div>
+
+  <div class="shell">
+    <!-- Authentic POS-HOM StatusBar -->
+    <header class="sbar">
+      <div class="brand-mark">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg class="i" viewBox="0 0 24 24"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">หอมพริบพรี</div>
+          <div class="brand-sub">POS หน้าร้าน</div>
+        </div>
+      </div>
+
+      <span class="chip">เครื่อง A</span>
+
+      <div class="sb-chips">
+        <span class="chip chip-ok" id="netChip">● ออนไลน์</span>
+        <span class="chip chip-warn" id="syncChip" style="display:none;">รอส่ง 2 รายการ</span>
+      </div>
+
+      <div class="sb-spacer"></div>
+
+      <div class="sb-user">
+        <div class="sb-who">
+          <span id="userName">คุณนิตยา</span>
+          <small id="userRoleLabel">แคชเชียร์</small>
+        </div>
+        <div class="avatar-sm" id="userAvatar">น</div>
+        <button class="btn btn-soft" style="min-height:48px; padding:0 14px; font-size:18px;" onclick="toggleRole()">สลับผู้ใช้</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== SCREEN 1: TABLES ==================== -->
+      <section class="screen active" id="screen-tables">
+        <div class="toolbar">
+          <div class="tabs">
+            <button class="tab on" id="tabOpen" onclick="switchTablesTab('open')">โต๊ะและออเดอร์เปิดอยู่ (5)</button>
+            <button class="tab" id="tabToday" onclick="switchTablesTab('today')">บิลวันนี้ (4)</button>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="goScreen('order')">
+              <svg class="i" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              + สั่งกลับบ้าน
+            </button>
+            <button class="btn" onclick="showToast('เปิดบิลสั่งล่วงหน้า (ระบุเวลารับ)')">+ สั่งล่วงหน้า</button>
+            <button class="btn co-only" onclick="goScreen('shift')">
+              <svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              ปิดกะ
+            </button>
+          </div>
+        </div>
+
+        <div id="tablesOpenView">
+          <h2 class="section-title">ผังโต๊ะในร้าน (6 โต๊ะ · มีลูกค้า 3 โต๊ะ)</h2>
+          <div class="tables-grid">
+            <button class="table-card busy" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T1</span>
+                <span class="badge badge-teal">มีลูกค้า</span>
+              </div>
+              <div class="table-price tabular">฿345</div>
+              <div class="table-meta">
+                <span>25 นาที</span>
+                <span style="color:var(--c-success); font-weight:700;">พร้อมเสิร์ฟ 1</span>
+              </div>
+            </button>
+
+            <button class="table-card busy" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T2</span>
+                <span class="badge badge-teal">มีลูกค้า</span>
+              </div>
+              <div class="table-price tabular">฿245</div>
+              <div class="table-meta">
+                <span>14 นาที</span>
+                <span style="color:var(--c-warning); font-weight:700;">ยังไม่ส่ง 1</span>
+              </div>
+            </button>
+
+            <button class="table-card" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T3</span>
+                <span class="badge badge-ok">ว่าง</span>
+              </div>
+              <div style="color:var(--c-muted); font-size:18px;">แตะเพื่อเปิดโต๊ะ</div>
+            </button>
+
+            <button class="table-card busy" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T4</span>
+                <span class="badge badge-teal">มีลูกค้า</span>
+              </div>
+              <div class="table-price tabular">฿190</div>
+              <div class="table-meta">
+                <span>8 นาที</span>
+                <span style="color:var(--c-warning); font-weight:700;">กำลังทำ 2</span>
+              </div>
+            </button>
+
+            <button class="table-card" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T5</span>
+                <span class="badge badge-ok">ว่าง</span>
+              </div>
+              <div style="color:var(--c-muted); font-size:18px;">แตะเพื่อเปิดโต๊ะ</div>
+            </button>
+
+            <button class="table-card" onclick="goScreen('order')">
+              <div class="table-top">
+                <span class="table-code">T6</span>
+                <span class="badge badge-ok">ว่าง</span>
+              </div>
+              <div style="color:var(--c-muted); font-size:18px;">แตะเพื่อเปิดโต๊ะ</div>
+            </button>
+          </div>
+
+          <h2 class="section-title">สั่งกลับบ้าน & สั่งล่วงหน้าที่เปิดอยู่ (2 บิล)</h2>
+          <div class="takeaway-grid">
+            <div class="order-strip">
+              <div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <strong>A-261202-0014</strong>
+                  <span class="badge badge-teal">กลับบ้าน</span>
+                </div>
+                <div style="color:var(--c-muted); margin-top:4px;">คุณสมศรี · 3 รายการ · เปิดเมื่อ 11:32</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="table-price tabular">฿165</span>
+                <button class="btn" onclick="goScreen('order')">เปิดบิล</button>
+              </div>
+            </div>
+
+            <div class="order-strip">
+              <div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <strong>A-261202-0015</strong>
+                  <span class="badge badge-warn">สั่งล่วงหน้า · รับ 14:30</span>
+                </div>
+                <div style="color:var(--c-muted); margin-top:4px;">คุณมานะ · 4 รายการ · เปิดเมื่อ 11:20</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="table-price tabular">฿280</span>
+                <button class="btn" onclick="goScreen('order')">เปิดบิล</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tablesTodayView" style="display:none;">
+          <h2 class="section-title">บิลวันนี้ (ชำระแล้ว / Void / ยกเลิก)</h2>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="order-strip">
+              <div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <strong>A-261202-0011 · โต๊ะ T3</strong>
+                  <span class="badge badge-ok">ชำระแล้ว</span>
+                  <span class="badge badge-neutral">เงินสด</span>
+                </div>
+                <div style="color:var(--c-muted); margin-top:4px;">ปิดบิล 11:10 · โดย คุณนิตยา</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="table-price tabular">฿210.00</span>
+                <button class="btn co-only btn-danger-outline" onclick="goScreen('void')">ดูใบเสร็จ / Void</button>
+              </div>
+            </div>
+
+            <div class="order-strip">
+              <div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <strong>A-261202-0008 · โต๊ะ T1</strong>
+                  <span class="badge badge-ok">ชำระแล้ว</span>
+                  <span class="badge badge-teal">PromptPay</span>
+                </div>
+                <div style="color:var(--c-muted); margin-top:4px;">ปิดบิล 10:42 · โดย คุณนิตยา</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="table-price tabular">฿180.00</span>
+                <button class="btn co-only btn-danger-outline" onclick="goScreen('void')">ดูใบเสร็จ / Void</button>
+              </div>
+            </div>
+
+            <div class="order-strip">
+              <div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <strong>A-261202-0005 · กลับบ้าน</strong>
+                  <span class="badge badge-warn">Void แล้ว (รอส่ง)</span>
+                </div>
+                <div style="color:var(--c-muted); margin-top:4px;">เหตุผล: คิดเงินผิด · คืนเงินสด -฿120.00</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="table-price tabular" style="text-decoration:line-through; color:var(--c-muted);">฿120.00</span>
+                <button class="btn" onclick="goScreen('void')">ดูใบเสร็จ VOID</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 2: ORDER ==================== -->
+      <section class="screen" id="screen-order">
+        <div class="toolbar" style="margin-bottom:10px;">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <button class="btn" onclick="goScreen('tables')">← กลับหน้าโต๊ะ</button>
+            <div>
+              <h1 style="font-size:24px;">โต๊ะ T2 <span style="font-weight:400; color:var(--c-muted); font-size:18px;">· บิล A-261202-0012</span></h1>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-soft" onclick="showToast('เปิดหน้าต่างย้ายโต๊ะ')">ย้ายโต๊ะ</button>
+            <button class="btn btn-soft" onclick="showToast('เปิดหน้าต่างรวมบิล / แยกบิล')">รวม / แยกบิล</button>
+          </div>
+        </div>
+
+        <div class="order-layout">
+          <!-- Left: Categories + Menu Tiles -->
+          <div class="order-col">
+            <div class="cat-bar">
+              <button class="cat-pill on" onclick="filterCat(this, 'all')">ทั้งหมด</button>
+              <button class="cat-pill" onclick="filterCat(this, 'coffee')">กาแฟ</button>
+              <button class="cat-pill" onclick="filterCat(this, 'tea')">ชา/เครื่องดื่ม</button>
+              <button class="cat-pill" onclick="filterCat(this, 'food')">อาหารจานเดียว</button>
+              <button class="cat-pill" onclick="filterCat(this, 'bakery')">เบเกอรี่</button>
+            </div>
+
+            <div class="menu-grid" id="menuGrid">
+              <button class="menu-tile" data-cat="coffee" onclick="openModModal('ลาเต้', 55)">
+                <div class="menu-name">ลาเต้</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">ร้อน / เย็น / ปั่น</span>
+                  <span class="menu-price tabular">฿55</span>
+                </div>
+              </button>
+              <button class="menu-tile" data-cat="coffee" onclick="openModModal('อเมริกาโน่', 50)">
+                <div class="menu-name">อเมริกาโน่</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">ร้อน / เย็น</span>
+                  <span class="menu-price tabular">฿50</span>
+                </div>
+              </button>
+              <button class="menu-tile" data-cat="tea" onclick="openModModal('ชาไทยโบราณ', 50)">
+                <div class="menu-name">ชาไทยโบราณ</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">เย็น / ปั่น</span>
+                  <span class="menu-price tabular">฿50</span>
+                </div>
+              </button>
+              <button class="menu-tile" data-cat="food" onclick="openModModal('ข้าวกะเพราหมูสับไข่ดาว', 75)">
+                <div class="menu-name">ข้าวกะเพราหมูสับไข่ดาว</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">เลือกระดับเผ็ดได้</span>
+                  <span class="menu-price tabular">฿75</span>
+                </div>
+              </button>
+              <button class="menu-tile" data-cat="food" onclick="openModModal('ข้าวผัดปู', 95)">
+                <div class="menu-name">ข้าวผัดปู</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">ธรรมดา / พิเศษ</span>
+                  <span class="menu-price tabular">฿95</span>
+                </div>
+              </button>
+              <button class="menu-tile" data-cat="bakery" onclick="openModModal('ครัวซองต์เนยสด', 65)">
+                <div class="menu-name">ครัวซองต์เนยสด</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="color:var(--c-muted); font-size:17px;">อุ่นร้อนได้</span>
+                  <span class="menu-price tabular">฿65</span>
+                </div>
+              </button>
+              <button class="menu-tile soldout" data-cat="bakery" disabled>
+                <div class="menu-name">เค้กมะพร้าวอ่อน</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="badge badge-neutral">หมดชั่วคราว</span>
+                  <span class="tabular" style="font-size:22px; font-weight:700;">฿85</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: Live Bill Panel -->
+          <div class="bill-panel">
+            <div class="bill-head">
+              <strong>รายการในบิล (4 รายการ)</strong>
+              <span class="badge badge-teal">เปิดอยู่</span>
+            </div>
+
+            <div class="bill-lines" id="billLines">
+              <!-- Line 1: NEW (editable + droppable by S/C/O) -->
+              <div class="bill-line is-new" data-status="new">
+                <div class="bill-line-top">
+                  <div>
+                    <div class="bill-line-name">ลาเต้ (เย็น) × 1</div>
+                    <div class="bill-line-sub">นมโอ๊ต (+฿10), หวานน้อย</div>
+                  </div>
+                  <strong class="tabular" style="font-size:22px;">฿70</strong>
+                </div>
+                <div class="bill-line-foot">
+                  <span class="badge badge-warn">ยังไม่ส่ง</span>
+                  <div style="display:flex; gap:8px;">
+                    <button class="btn-mini" onclick="openModModal('ลาเต้', 55)">แก้ตัวเลือก</button>
+                    <button class="btn-mini danger" onclick="dropNewLine(this)">ลบ</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Line 2: SENT (locked per Q3, void_line by C/O returns stock) -->
+              <div class="bill-line" data-status="sent">
+                <div class="bill-line-top">
+                  <div>
+                    <div class="bill-line-name">ครัวซองต์เนยสด × 1</div>
+                    <div class="bill-line-sub">อุ่นร้อน</div>
+                  </div>
+                  <strong class="tabular" style="font-size:22px;">฿65</strong>
+                </div>
+                <div class="bill-line-foot">
+                  <span class="badge badge-teal">ส่งครัวแล้ว</span>
+                  <button class="btn-mini danger co-only" onclick="showToast('ยกเลิกรายการ (ส่งครัวแล้ว) — บังคับเหตุผล + คืนสต็อกอัตโนมัติ')">ยกเลิกรายการ</button>
+                </div>
+              </div>
+
+              <!-- Line 3: PREPARING (locked, void_line by C/O does NOT return stock) -->
+              <div class="bill-line" data-status="preparing">
+                <div class="bill-line-top">
+                  <div>
+                    <div class="bill-line-name">ข้าวกะเพราหมูสับไข่ดาว × 1</div>
+                    <div class="bill-line-sub">เผ็ดน้อย, ไข่ดาวไม่สุก</div>
+                  </div>
+                  <strong class="tabular" style="font-size:22px;">฿75</strong>
+                </div>
+                <div class="bill-line-foot">
+                  <span class="badge badge-warn">กำลังทำ</span>
+                  <button class="btn-mini danger co-only" onclick="showToast('ยกเลิกรายการ (กำลังทำ) — ไม่คืนของเข้าสต็อก และบันทึกไว้ให้เจ้าของร้านตรวจ')">ยกเลิกรายการ</button>
+                </div>
+              </div>
+
+              <!-- Line 4: READY (S/C/O can mark served) -->
+              <div class="bill-line" data-status="ready">
+                <div class="bill-line-top">
+                  <div>
+                    <div class="bill-line-name">ชาไทยโบราณ (เย็น) × 1</div>
+                    <div class="bill-line-sub">หวานปกติ</div>
+                  </div>
+                  <strong class="tabular" style="font-size:22px;">฿50</strong>
+                </div>
+                <div class="bill-line-foot">
+                  <span class="badge badge-ok">พร้อมเสิร์ฟ</span>
+                  <button class="btn-mini ok" onclick="markServed(this)">เสิร์ฟแล้ว</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="bill-foot">
+              <div class="total-row" style="font-size:18px; color:var(--c-muted);">
+                <span>ยอดรวมรายการ (หักส่วนลด ฿15)</span>
+                <span class="tabular">฿260 − ฿15</span>
+              </div>
+              <div class="total-row">
+                <strong style="font-size:22px;">ยอดสุทธิ</strong>
+                <span class="total-money tabular" id="orderTotal">฿245</span>
+              </div>
+
+              <button class="btn btn-primary" id="sendKitchenBtn" style="width:100%;" onclick="sendToKitchen()">
+                <svg class="i" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                ส่งเข้าครัว (1 รายการใหม่)
+              </button>
+
+              <div class="bill-actions-row co-only">
+                <button class="btn" onclick="showToast('เปิดหน้าต่างใส่ส่วนลด (ต้องใส่เหตุผล)')">ส่วนลด</button>
+                <button class="btn btn-danger-outline" onclick="showToast('เปิดหน้าต่างยกเลิกบิล (ต้องใส่เหตุผล)')">ยกเลิกบิล</button>
+              </div>
+              <button class="btn btn-success co-only" style="width:100%;" onclick="goScreen('payment')">
+                รับชำระเงิน · ฿245
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 3: PAYMENT ==================== -->
+      <section class="screen" id="screen-payment">
+        <div class="toolbar">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button class="btn" onclick="goScreen('order')">← กลับหน้าบิล</button>
+            <div>
+              <h1 style="font-size:26px;">รับชำระเงิน · โต๊ะ T2</h1>
+              <div style="color:var(--c-muted);">บิล A-261202-0012 · แคชเชียร์: คุณนิตยา</div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="color:var(--c-muted); font-size:17px;">ยอดที่ต้องชำระ</div>
+            <div class="tabular" style="font-size:36px; font-weight:700; color:var(--c-primary-dark); line-height:1.1;">฿245.00</div>
+          </div>
+        </div>
+
+        <div class="two-col-screen">
+          <!-- Left: Cash / PromptPay Tabs -->
+          <div class="panel">
+            <div class="tabs" style="margin-bottom:14px;">
+              <button class="tab on" id="payTabCash" style="flex:1; min-height:64px;" onclick="switchPayTab('cash')">เงินสด</button>
+              <button class="tab" id="payTabPP" style="flex:1; min-height:64px;" onclick="switchPayTab('pp')">PromptPay QR</button>
+            </div>
+
+            <!-- Cash Pane -->
+            <div id="payPaneCash">
+              <div style="display:flex; justify-content:space-between; align-items:center; background:var(--c-bg); padding:12px 16px; border-radius:var(--r-md); border:2px solid var(--c-line);">
+                <span style="font-weight:700;">รับเงินสดมา</span>
+                <span class="tabular" id="cashTendered" style="font-size:34px; font-weight:700; color:var(--c-ink);">฿500.00</span>
+              </div>
+
+              <div class="quick-cash">
+                <button class="cash-btn exact" onclick="setCash(245)">พอดี ฿245</button>
+                <button class="cash-btn" onclick="addCash(20)">+฿20</button>
+                <button class="cash-btn" onclick="addCash(50)">+฿50</button>
+                <button class="cash-btn" onclick="addCash(100)">+฿100</button>
+                <button class="cash-btn" onclick="addCash(500)">+฿500</button>
+                <button class="cash-btn" onclick="addCash(1000)">+฿1,000</button>
+              </div>
+              <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+                <button class="btn btn-soft" style="min-height:48px;" onclick="setCash(0)">ล้างยอดรับเงิน</button>
+              </div>
+
+              <div class="change-box ok" id="changeBox">
+                <span style="font-size:22px;" id="changeLabel">เงินทอนลูกค้า</span>
+                <span class="tabular" id="changeVal" style="font-size:36px;">฿255.00</span>
+              </div>
+
+              <button class="btn btn-success" id="confirmCashBtn" style="width:100%;" onclick="confirmPayment('เงินสด')">
+                ยืนยันรับเงินสด ฿245.00
+              </button>
+            </div>
+
+            <!-- PromptPay QR Pane (Type A per Rule 11) -->
+            <div id="payPanePP" style="display:none;">
+              <div class="qr-card">
+                <div class="pp-header">PromptPay · พร้อมเพย์ (ใช้ได้แม้ไม่มีเน็ต)</div>
+                <!-- Crisp SVG QR representation -->
+                <svg width="200" height="200" viewBox="0 0 29 29" aria-label="PromptPay QR Code" style="background:#fff; padding:6px; border:2px solid var(--c-line); border-radius:10px;">
+                  <rect width="29" height="29" fill="#ffffff"/>
+                  <path fill="#15282c" d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM21 1h7v7h-7zM22 2v5h5V2zM23 3h3v3h-3zM1 21h7v7H1zM2 22v5h5v-5zM3 23h3v3H3z"/>
+                  <path fill="#15282c" d="M10 1h2v2h-2zM14 1h3v2h-3zM18 2h2v3h-2zM10 5h4v2h-4zM15 4h2v4h-2zM1 10h3v2H1zM5 10h4v3H5zM11 9h3v3h-3zM16 10h4v2h-4zM22 10h2v4h-2zM25 10h3v2h-3zM2 14h2v4H2zM6 15h3v3H6zM10 13h6v4h-6zM18 14h3v3h-3zM23 16h5v2h-5zM10 19h3v4h-3zM14 18h4v3h-4zM19 19h2v5h-2zM22 20h6v2h-6zM10 25h5v3h-5zM16 23h2v5h-2zM20 26h3v2h-3zM24 23h4v5h-4z"/>
+                  <rect x="12" y="12" width="5" height="5" rx="1" fill="#1e7a8c"/>
+                </svg>
+                <div style="text-align:center;">
+                  <div style="font-weight:700; font-size:20px;">ร้านหอมพริบพรี</div>
+                  <div class="tabular" style="font-size:32px; font-weight:700; color:var(--c-primary-dark);">฿245.00</div>
+                </div>
+              </div>
+
+              <div class="input-box" style="margin-bottom:10px;">
+                <input type="text" placeholder="เลขอ้างอิงสลิป (ไม่บังคับ)" />
+              </div>
+
+              <div class="infobox" style="margin-bottom:12px;">
+                <span>ตรวจสลิปและยอดเงิน ฿245.00 เข้าบัญชีให้ตรงก่อนกดยืนยัน</span>
+              </div>
+
+              <button class="btn btn-success" style="width:100%;" onclick="confirmPayment('PromptPay')">
+                ยืนยันได้รับเงินแล้ว (PromptPay)
+              </button>
+            </div>
+          </div>
+
+          <!-- Right: 80mm Receipt Preview -->
+          <div>
+            <div class="receipt">
+              <div class="receipt-head">
+                <div style="font-family:var(--font-head); font-size:24px; color:var(--c-primary-dark);">หอมพริบพรี</div>
+                <div style="color:var(--c-muted);">ใบเสร็จรับเงินอย่างย่อ · บิล A-261202-0012</div>
+                <div style="color:var(--c-muted); font-size:16px;">โต๊ะ T2 · 2 ธ.ค. 2569 11:45 · แคชเชียร์: คุณนิตยา</div>
+              </div>
+              <div class="receipt-row"><span>1× ลาเต้ (เย็น) + นมโอ๊ต</span><span class="tabular">70.00</span></div>
+              <div class="receipt-row"><span>1× ครัวซองต์เนยสด</span><span class="tabular">65.00</span></div>
+              <div class="receipt-row"><span>1× ข้าวกะเพราหมูสับไข่ดาว</span><span class="tabular">75.00</span></div>
+              <div class="receipt-row"><span>1× ชาไทยโบราณ (เย็น)</span><span class="tabular">50.00</span></div>
+              <div class="receipt-div"></div>
+              <div class="receipt-row"><span>ยอดรวม</span><span class="tabular">260.00</span></div>
+              <div class="receipt-row" style="color:var(--c-danger);"><span>ส่วนลด (ลูกค้าประจำ)</span><span class="tabular">-15.00</span></div>
+              <div class="receipt-div"></div>
+              <div class="receipt-total"><span>ยอดสุทธิ</span><span class="tabular">฿245.00</span></div>
+              <div class="receipt-row" style="margin-top:6px; color:var(--c-muted);" id="receiptPayLine">
+                <span>ชำระ: เงินสด (รับ ฿500.00)</span>
+                <span class="tabular">ทอน ฿255.00</span>
+              </div>
+              <div style="text-align:center; color:var(--c-muted); margin-top:12px; font-size:17px;">ขอบคุณที่อุดหนุน หอมพริบพรี</div>
+            </div>
+
+            <div style="display:flex; gap:12px; margin-top:14px;">
+              <button class="btn" style="flex:1; min-height:64px;" onclick="showToast('ส่งพิมพ์ใบเสร็จแล้ว')">
+                พิมพ์ใบเสร็จ
+              </button>
+              <button class="btn btn-primary" style="flex:1;" onclick="goScreen('tables')">
+                เสร็จสิ้น · หน้าโต๊ะ
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 4: VOID BILL & RECEIPT STAMP ==================== -->
+      <section class="screen" id="screen-void">
+        <div class="toolbar">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button class="btn" onclick="goScreen('tables')">← กลับบิลวันนี้</button>
+            <div>
+              <h1 style="font-size:26px;">ยกเลิกบิลที่จ่ายแล้ว (Void)</h1>
+              <div style="color:var(--c-muted);">เฉพาะแคชเชียร์ / เจ้าของ · บิล A-261202-0008</div>
+            </div>
+          </div>
+          <span class="badge badge-warn" id="voidStatusBadge">Void แล้ว (รอส่ง)</span>
+        </div>
+
+        <div class="two-col-screen">
+          <!-- Left: VoidBillDialog Content -->
+          <div class="panel" style="border:2px solid var(--c-danger);">
+            <h2 style="color:var(--c-danger); margin-bottom:10px;">ยืนยันยกเลิกบิลที่จ่ายแล้ว (Void)</h2>
+            <div style="background:var(--c-bg); padding:10px 14px; border-radius:var(--r-md); margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <strong>ชำระเดิม: PromptPay</strong>
+                <div style="color:var(--c-muted); font-size:17px;">ปิดบิล 10:42 · โต๊ะ T1</div>
+              </div>
+              <span class="tabular" style="font-size:28px; font-weight:700;">฿180.00</span>
+            </div>
+
+            <div style="font-weight:700; margin-bottom:4px;">เหตุผลที่ยกเลิกบิล <span style="color:var(--c-danger);">*</span></div>
+            <div class="reason-chips">
+              <button class="reason-chip on" onclick="pickReason(this, 'คิดเงินผิด')">คิดเงินผิด</button>
+              <button class="reason-chip" onclick="pickReason(this, 'ลูกค้ายกเลิกหลังจ่าย')">ลูกค้ายกเลิกหลังจ่าย</button>
+              <button class="reason-chip" onclick="pickReason(this, 'กดรับเงินซ้ำ')">กดรับเงินซ้ำ</button>
+            </div>
+            <div class="input-box" style="margin-bottom:12px;">
+              <input id="voidReasonInput" type="text" value="คิดเงินผิด" placeholder="ระบุเหตุผล (บังคับกรอก)" />
+            </div>
+
+            <div style="font-weight:700; margin-bottom:6px;">คืนเงินให้ลูกค้าทางไหน</div>
+            <div class="choice" style="margin-bottom:12px;">
+              <button class="opt on" id="refundOptPP" onclick="pickRefund('promptpay')">
+                <span>คืนผ่าน PromptPay</span>
+                <small>ค่าเริ่มต้น (แนะนำ)</small>
+              </button>
+              <button class="opt" id="refundOptCash" onclick="pickRefund('cash')">
+                <span>คืนเงินสด</span>
+                <small>หักจากลิ้นชักกะนี้</small>
+              </button>
+            </div>
+
+            <!-- Offline Cash Refund Warning (plain Thai, no jargon) -->
+            <div class="warnbox" id="offlineCashWarn" style="margin-bottom:12px;">
+              <span>ระวัง (เครื่องไม่มีเน็ต): หากหยิบเงินสดคืนลูกค้าไปแล้ว ให้จดยอดไว้แจ้งเจ้าของร้าน เผื่อระบบส่งข้อมูลไม่ผ่านตอนเน็ตกลับมา</span>
+            </div>
+
+            <div class="infobox" style="margin-bottom:14px;">
+              <span>การยกเลิกบิลนี้จะไม่คืนของเข้าสต็อก และระบบจะเก็บประวัติไว้ให้เจ้าของร้านตรวจสอบได้</span>
+            </div>
+
+            <div style="display:flex; gap:12px;">
+              <button class="btn" style="flex:1;" onclick="goScreen('tables')">ยกเลิก</button>
+              <button class="btn btn-danger" style="flex:1.4;" onclick="submitVoidBill()">ยืนยันยกเลิกบิลและคืนเงิน</button>
+            </div>
+          </div>
+
+          <!-- Right: Receipt with Prominent Red VOID Stamp -->
+          <div>
+            <div class="receipt">
+              <div class="void-stamp">
+                <div class="void-stamp-big">VOID</div>
+                <div class="void-stamp-sub">ยกเลิกบิลแล้ว</div>
+              </div>
+
+              <div class="receipt-head">
+                <div style="font-family:var(--font-head); font-size:24px; color:var(--c-primary-dark);">หอมพริบพรี</div>
+                <div style="color:var(--c-muted);">ใบเสร็จรับเงิน · บิล A-261202-0008</div>
+                <div style="color:var(--c-muted); font-size:16px;">โต๊ะ T1 · 2 ธ.ค. 2569 10:42</div>
+              </div>
+
+              <div class="receipt-row" style="text-decoration:line-through; color:var(--c-muted);"><span>2× ลาเต้ (เย็น)</span><span class="tabular">120.00</span></div>
+              <div class="receipt-row" style="text-decoration:line-through; color:var(--c-muted);"><span>1× เค้กช็อกโกแลต</span><span class="tabular">60.00</span></div>
+              <div class="receipt-div"></div>
+              <div class="receipt-row"><span>ยอดรับเดิม (PromptPay)</span><span class="tabular">180.00</span></div>
+              <div class="receipt-row" style="color:var(--c-danger); font-weight:700;" id="receiptRefundRow">
+                <span>คืนเงิน (PromptPay)</span><span class="tabular">-180.00</span>
+              </div>
+              <div class="receipt-div"></div>
+              <div class="receipt-total"><span>ยอดสุทธิหลัง Void</span><span class="tabular">฿0.00</span></div>
+              <div style="background:var(--c-danger-bg); color:var(--c-danger); padding:8px 12px; border-radius:10px; margin-top:10px; font-size:17px; font-weight:600;">
+                เหตุผล: <span id="receiptVoidReason">คิดเงินผิด</span> · โดย คุณนิตยา (11:48)
+              </div>
+            </div>
+
+            <button class="btn" style="width:100%; min-height:64px; margin-top:14px;" onclick="showToast('ส่งพิมพ์ใบเสร็จตรา VOID แล้ว')">
+              พิมพ์ใบเสร็จ (VOID)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 5: SHIFT CLOSE ==================== -->
+      <section class="screen" id="screen-shift">
+        <div class="toolbar">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button class="btn" onclick="goScreen('tables')">← กลับหน้าโต๊ะ</button>
+            <div>
+              <h1 style="font-size:26px;">ปิดกะการทำงาน</h1>
+              <div style="color:var(--c-muted);">กะเช้า · เปิดกะ 07:30 โดย คุณนิตยา · เครื่อง A</div>
+            </div>
+          </div>
+          <span class="badge badge-teal">เฉพาะแคชเชียร์ / เจ้าของ</span>
+        </div>
+
+        <div class="two-col-screen">
+          <!-- Left: Shift System Summary -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="panel">
+              <h2 style="margin-bottom:10px;">สรุปเงินสดในลิ้นชัก</h2>
+              <div class="sum-row"><span>เงินทอนตั้งต้น (เปิดกะ)</span><strong class="tabular">฿2,000.00</strong></div>
+              <div class="sum-row"><span>ยอดขายเงินสด (18 บิล)</span><strong class="tabular" style="color:var(--c-success);">+฿3,450.00</strong></div>
+              <div class="sum-row"><span>คืนเงินสดจาก Void (1 บิล)</span><strong class="tabular" style="color:var(--c-danger);">-฿120.00</strong></div>
+              <div class="sum-row" style="padding-top:14px;">
+                <strong style="font-size:21px;">ยอดเงินสดที่ควรมีในลิ้นชัก</strong>
+                <span class="tabular" style="font-size:32px; font-weight:700; color:var(--c-primary-dark);">฿5,330.00</span>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2 style="margin-bottom:10px;">สรุป PromptPay และยอดขายรวม</h2>
+              <div class="sum-row"><span>ยอดรับ PromptPay (14 บิล)</span><strong class="tabular">+฿2,890.00</strong></div>
+              <div class="sum-row"><span>คืนผ่าน PromptPay จาก Void (1 บิล)</span><strong class="tabular" style="color:var(--c-danger);">-฿180.00</strong></div>
+              <div class="sum-row"><span>ยอดสุทธิ PromptPay</span><strong class="tabular">฿2,710.00</strong></div>
+              <div class="sum-row" style="padding-top:12px;">
+                <strong>ยอดขายรวมสุทธิทั้งกะ</strong>
+                <strong class="tabular" style="font-size:26px; color:var(--c-ink);">฿6,040.00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Actual Cash Count & Difference Highlight -->
+          <div class="panel">
+            <h2 style="margin-bottom:12px;">นับเงินสดจริงในลิ้นชัก</h2>
+            <div style="font-weight:700; margin-bottom:6px;">ยอดเงินสดที่นับได้จริง (บาท)</div>
+            <div class="input-box" style="min-height:68px;">
+              <input id="actualCashInput" class="tabular" type="number" value="5330" style="font-size:32px; font-weight:700;" oninput="updateShiftDiff()" />
+              <span style="font-weight:700; color:var(--c-muted);">บาท</span>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
+              <button class="btn btn-soft" style="min-height:48px; font-size:18px;" onclick="setActualCash(5330)">ครบ ฿5,330</button>
+              <button class="btn btn-soft" style="min-height:48px; font-size:18px;" onclick="setActualCash(5380)">ทดสอบเกิน +฿50</button>
+              <button class="btn btn-soft" style="min-height:48px; font-size:18px;" onclick="setActualCash(5310)">ทดสอบขาด -฿20</button>
+            </div>
+
+            <div class="diff-card diff-ok" id="shiftDiffCard">
+              <span id="shiftDiffLabel">เงินสดครบตรงตามยอด</span>
+              <span class="tabular" id="shiftDiffVal" style="font-size:30px;">฿0.00</span>
+            </div>
+
+            <div style="font-weight:700; margin-bottom:6px;">หมายเหตุปิดกะ (ระบุเมื่อเงินเกิน/ขาด)</div>
+            <div class="input-box" style="margin-bottom:16px;">
+              <input id="shiftNoteInput" type="text" placeholder="เช่น ทอนเกินลูกค้า 1 รายการ (ไม่บังคับ)" />
+            </div>
+
+            <button class="btn btn-primary" style="width:100%;" onclick="openShiftConfirm()">
+              ตรวจสอบและปิดกะ
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modifier Modal (OrderScreen) -->
+  <div class="overlay" id="modModal">
+    <div class="dialog">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 id="modTitle">ลาเต้</h2>
+        <button class="btn btn-soft" style="min-height:48px;" onclick="closeModModal()">ปิด</button>
+      </div>
+      <div>
+        <div style="font-weight:700; margin-bottom:6px;">เลือกขนาด / แบบ (บังคับ 1 อย่าง)</div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px;">
+          <button class="opt" onclick="pickVariant(this, 'ร้อน', 0)">ร้อน<small>+฿0</small></button>
+          <button class="opt on" onclick="pickVariant(this, 'เย็น', 5)">เย็น<small>+฿5</small></button>
+          <button class="opt" onclick="pickVariant(this, 'ปั่น', 10)">ปั่น<small>+฿10</small></button>
+        </div>
+      </div>
+      <div>
+        <div style="font-weight:700; margin-bottom:6px;">ตัวเลือกเสริม (ไม่บังคับ)</div>
+        <div class="choice">
+          <button class="opt on" id="modOat" onclick="this.classList.toggle('on')">นมโอ๊ต<small>+฿10</small></button>
+          <button class="opt" id="modShot" onclick="this.classList.toggle('on')">เพิ่มช็อตกาแฟ<small>+฿15</small></button>
+        </div>
+      </div>
+      <div>
+        <div style="font-weight:700; margin-bottom:6px;">ความหวาน</div>
+        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px;">
+          <button class="opt" style="min-height:52px; font-size:18px;" onclick="pickSweet(this)">ไม่หวาน</button>
+          <button class="opt on" style="min-height:52px; font-size:18px;" onclick="pickSweet(this)">หวานน้อย</button>
+          <button class="opt" style="min-height:52px; font-size:18px;" onclick="pickSweet(this)">ปกติ</button>
+          <button class="opt" style="min-height:52px; font-size:18px;" onclick="pickSweet(this)">หวานมาก</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:12px; margin-top:6px;">
+        <button class="btn" style="flex:1;" onclick="closeModModal()">ยกเลิก</button>
+        <button class="btn btn-primary" style="flex:1.6;" onclick="addLineFromModal()">เพิ่มลงบิล (ยังไม่ส่ง)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shift Close Confirmation Dialog -->
+  <div class="overlay" id="shiftConfirmModal">
+    <div class="dialog">
+      <h2>ยืนยันปิดกะการทำงาน</h2>
+      <div style="background:var(--c-bg); border-radius:var(--r-md); padding:14px 16px;">
+        <div class="sum-row"><span>ยอดเงินสดที่ควรมี</span><strong class="tabular">฿5,330.00</strong></div>
+        <div class="sum-row"><span>ยอดเงินสดที่นับได้จริง</span><strong class="tabular" id="confirmActual">฿5,330.00</strong></div>
+        <div class="sum-row"><span>ส่วนต่าง</span><strong class="tabular" id="confirmDiff">฿0.00 (ครบพอดี)</strong></div>
+      </div>
+      <div class="warnbox">
+        <span>เมื่อยืนยันปิดกะแล้ว จะไม่สามารถแก้ไขยอดของกะนี้ได้</span>
+      </div>
+      <div style="display:flex; gap:12px;">
+        <button class="btn" style="flex:1;" onclick="closeShiftConfirm()">กลับไปตรวจใหม่</button>
+        <button class="btn btn-primary" style="flex:1.4;" onclick="confirmShiftClose()">ยืนยันปิดกะ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      screen: 'tables',
+      role: 'cashier', // 'cashier' | 'server'
+      offline: false,
+      cashTendered: 500,
+      billDue: 245,
+      refundMethod: 'promptpay',
+      expectedCash: 5330,
+      modalItem: { name: 'ลาเต้', base: 55, variant: 'เย็น', delta: 5 }
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function goScreen(name) {
+      const valid = ['tables', 'order', 'payment', 'void', 'shift'];
+      if (!valid.includes(name)) name = 'tables';
+      state.screen = name;
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById('screen-' + name).classList.add('active');
+      document.querySelectorAll('.demo-btn').forEach(b => {
+        b.classList.toggle('on', b.dataset.screen === name);
+      });
+      if (history.replaceState) {
+        const url = new URL(location.href);
+        url.searchParams.set('screen', name);
+        history.replaceState(null, '', url);
+      }
+      updateVoidWarning();
+    }
+
+    function toggleRole() {
+      state.role = state.role === 'cashier' ? 'server' : 'cashier';
+      document.body.classList.toggle('role-server', state.role === 'server');
+      const isServer = state.role === 'server';
+      document.getElementById('roleToggle').textContent = isServer ? 'บทบาท: พนักงานเสิร์ฟ (S)' : 'บทบาท: แคชเชียร์ (C)';
+      document.getElementById('userName').textContent = isServer ? 'คุณสมชาย' : 'คุณนิตยา';
+      document.getElementById('userRoleLabel').textContent = isServer ? 'พนักงานเสิร์ฟ' : 'แคชเชียร์';
+      document.getElementById('userAvatar').textContent = isServer ? 'ส' : 'น';
+      showToast(isServer ? 'สลับเป็นพนักงานเสิร์ฟ — ซ่อนปุ่มส่วนลด/ชำระเงิน/Void/ปิดกะ' : 'สลับเป็นแคชเชียร์ — แสดงสิทธิ์ครบ');
+    }
+
+    function toggleNet() {
+      state.offline = !state.offline;
+      const chip = document.getElementById('netChip');
+      const sync = document.getElementById('syncChip');
+      const btn = document.getElementById('netToggle');
+      if (state.offline) {
+        chip.className = 'chip chip-bad';
+        chip.textContent = '● ออฟไลน์';
+        sync.style.display = 'inline-flex';
+        btn.classList.add('warn');
+        btn.textContent = 'เน็ต: ออฟไลน์';
+      } else {
+        chip.className = 'chip chip-ok';
+        chip.textContent = '● ออนไลน์';
+        sync.style.display = 'none';
+        btn.classList.remove('warn');
+        btn.textContent = 'เน็ต: ออนไลน์';
+      }
+      updateVoidWarning();
+    }
+
+    function switchTablesTab(tab) {
+      document.getElementById('tabOpen').classList.toggle('on', tab === 'open');
+      document.getElementById('tabToday').classList.toggle('on', tab === 'today');
+      document.getElementById('tablesOpenView').style.display = tab === 'open' ? 'block' : 'none';
+      document.getElementById('tablesTodayView').style.display = tab === 'today' ? 'block' : 'none';
+    }
+
+    function filterCat(btn, cat) {
+      document.querySelectorAll('.cat-pill').forEach(p => p.classList.remove('on'));
+      btn.classList.add('on');
+      document.querySelectorAll('#menuGrid .menu-tile').forEach(t => {
+        t.style.display = (cat === 'all' || t.dataset.cat === cat) ? 'flex' : 'none';
+      });
+    }
+
+    function openModModal(name, base) {
+      state.modalItem = { name, base, variant: 'เย็น', delta: 5 };
+      document.getElementById('modTitle').textContent = name;
+      document.getElementById('modModal').classList.add('open');
+    }
+    function closeModModal() { document.getElementById('modModal').classList.remove('open'); }
+    function pickVariant(btn, v, d) {
+      btn.parentElement.querySelectorAll('.opt').forEach(o => o.classList.remove('on'));
+      btn.classList.add('on');
+      state.modalItem.variant = v;
+      state.modalItem.delta = d;
+    }
+    function pickSweet(btn) {
+      btn.parentElement.querySelectorAll('.opt').forEach(o => o.classList.remove('on'));
+      btn.classList.add('on');
+    }
+    function addLineFromModal() {
+      const price = state.modalItem.base + state.modalItem.delta + (document.getElementById('modOat').classList.contains('on') ? 10 : 0);
+      const wrap = document.getElementById('billLines');
+      const div = document.createElement('div');
+      div.className = 'bill-line is-new';
+      div.dataset.status = 'new';
+      div.innerHTML = `
+        <div class="bill-line-top">
+          <div>
+            <div class="bill-line-name">${state.modalItem.name} (${state.modalItem.variant}) × 1</div>
+            <div class="bill-line-sub">เพิ่มใหม่ (แก้ไขได้ก่อนส่งครัว)</div>
+          </div>
+          <strong class="tabular" style="font-size:22px;">฿${price}</strong>
+        </div>
+        <div class="bill-line-foot">
+          <span class="badge badge-warn">ยังไม่ส่ง</span>
+          <button class="btn-mini danger" onclick="dropNewLine(this)">ลบ</button>
+        </div>`;
+      wrap.prepend(div);
+      closeModModal();
+      updateSendBtn();
+      showToast('เพิ่มรายการลงบิลแล้ว (ยังไม่ส่งครัว)');
+    }
+    function dropNewLine(btn) {
+      btn.closest('.bill-line').remove();
+      updateSendBtn();
+      showToast('ลบรายการที่ยังไม่ส่งครัวแล้ว');
+    }
+    function markServed(btn) {
+      const line = btn.closest('.bill-line');
+      line.dataset.status = 'served';
+      line.querySelector('.badge').className = 'badge badge-neutral';
+      line.querySelector('.badge').textContent = 'เสิร์ฟแล้ว';
+      btn.remove();
+      showToast('อัปเดตสถานะเป็น เสิร์ฟแล้ว');
+    }
+    function updateSendBtn() {
+      const count = document.querySelectorAll('#billLines .bill-line[data-status="new"]').length;
+      const btn = document.getElementById('sendKitchenBtn');
+      btn.disabled = count === 0;
+      btn.innerHTML = count > 0
+        ? `<svg class="i" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> ส่งเข้าครัว (${count} รายการใหม่)`
+        : 'ส่งเข้าครัวครบทุกรายการแล้ว';
+    }
+    function sendToKitchen() {
+      document.querySelectorAll('#billLines .bill-line[data-status="new"]').forEach(line => {
+        line.dataset.status = 'sent';
+        line.classList.remove('is-new');
+        line.querySelector('.badge').className = 'badge badge-teal';
+        line.querySelector('.badge').textContent = 'ส่งครัวแล้ว';
+        const foot = line.querySelector('.bill-line-foot');
+        foot.innerHTML = `<span class="badge badge-teal">ส่งครัวแล้ว</span><button class="btn-mini danger co-only" onclick="showToast('ยกเลิกรายการ (ส่งครัวแล้ว) — คืนสต็อกอัตโนมัติ')">ยกเลิกรายการ</button>`;
+      });
+      updateSendBtn();
+      showToast('ส่งรายการเข้าครัวและตัดสต็อกเรียบร้อยแล้ว');
+    }
+
+    // Payment Screen
+    function switchPayTab(tab) {
+      document.getElementById('payTabCash').classList.toggle('on', tab === 'cash');
+      document.getElementById('payTabPP').classList.toggle('on', tab === 'pp');
+      document.getElementById('payPaneCash').style.display = tab === 'cash' ? 'block' : 'none';
+      document.getElementById('payPanePP').style.display = tab === 'pp' ? 'block' : 'none';
+      document.getElementById('receiptPayLine').innerHTML = tab === 'pp'
+        ? '<span>ชำระ: PromptPay QR</span><span class="tabular">฿245.00</span>'
+        : `<span>ชำระ: เงินสด (รับ ฿${state.cashTendered.toFixed(2)})</span><span class="tabular">ทอน ฿${Math.max(0, state.cashTendered - state.billDue).toFixed(2)}</span>`;
+    }
+    function setCash(amt) { state.cashTendered = amt; renderCash(); }
+    function addCash(amt) { state.cashTendered += amt; renderCash(); }
+    function renderCash() {
+      document.getElementById('cashTendered').textContent = '฿' + state.cashTendered.toLocaleString('en-US', { minimumFractionDigits: 2 });
+      const diff = state.cashTendered - state.billDue;
+      const box = document.getElementById('changeBox');
+      const btn = document.getElementById('confirmCashBtn');
+      if (diff >= 0) {
+        box.className = 'change-box ok';
+        document.getElementById('changeLabel').textContent = 'เงินทอนลูกค้า';
+        document.getElementById('changeVal').textContent = '฿' + diff.toLocaleString('en-US', { minimumFractionDigits: 2 });
+        btn.disabled = false;
+      } else {
+        box.className = 'change-box short';
+        document.getElementById('changeLabel').textContent = 'ยังขาดอีก';
+        document.getElementById('changeVal').textContent = '฿' + Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2 });
+        btn.disabled = true;
+      }
+      document.getElementById('receiptPayLine').innerHTML = `<span>ชำระ: เงินสด (รับ ฿${state.cashTendered.toFixed(2)})</span><span class="tabular">ทอน ฿${Math.max(0, diff).toFixed(2)}</span>`;
+    }
+    function confirmPayment(method) {
+      showToast(`บันทึกการชำระเงิน (${method}) เรียบร้อยแล้ว — ปิดบิล A-261202-0012`);
+    }
+
+    // Void Screen
+    function pickReason(btn, text) {
+      document.querySelectorAll('.reason-chip').forEach(c => c.classList.remove('on'));
+      btn.classList.add('on');
+      document.getElementById('voidReasonInput').value = text;
+      document.getElementById('receiptVoidReason').textContent = text;
+    }
+    function pickRefund(method) {
+      state.refundMethod = method;
+      document.getElementById('refundOptPP').classList.toggle('on', method === 'promptpay');
+      document.getElementById('refundOptCash').classList.toggle('on', method === 'cash');
+      document.getElementById('receiptRefundRow').innerHTML = method === 'cash'
+        ? '<span>คืนเงินสด (หักจากลิ้นชักกะนี้)</span><span class="tabular">-180.00</span>'
+        : '<span>คืนเงิน (PromptPay)</span><span class="tabular">-180.00</span>';
+      updateVoidWarning();
+    }
+    function updateVoidWarning() {
+      // Show 5.4 offline cash warning clearly when refunding cash or when offline
+      const warn = document.getElementById('offlineCashWarn');
+      const showWarn = state.offline || state.refundMethod === 'cash';
+      warn.style.display = showWarn ? 'flex' : 'none';
+    }
+    function submitVoidBill() {
+      const reason = document.getElementById('voidReasonInput').value.trim();
+      if (!reason) { showToast('กรุณาระบุเหตุผลก่อนยืนยันยกเลิกบิล'); return; }
+      document.getElementById('receiptVoidReason').textContent = reason;
+      showToast(state.offline ? 'บันทึกยกเลิกบิลแล้ว (รอส่ง) — หักยอดเงินสดกะนี้ทันที' : 'ยกเลิกบิลและคืนเงินเรียบร้อยแล้ว');
+    }
+
+    // Shift Close Screen
+    function setActualCash(val) {
+      document.getElementById('actualCashInput').value = val;
+      updateShiftDiff();
+    }
+    function updateShiftDiff() {
+      const actual = Number(document.getElementById('actualCashInput').value || 0);
+      const diff = actual - state.expectedCash;
+      const card = document.getElementById('shiftDiffCard');
+      const lbl = document.getElementById('shiftDiffLabel');
+      const val = document.getElementById('shiftDiffVal');
+      if (diff === 0) {
+        card.className = 'diff-card diff-ok';
+        lbl.textContent = 'เงินสดครบตรงตามยอด';
+        val.textContent = '฿0.00';
+      } else if (diff > 0) {
+        card.className = 'diff-card diff-over';
+        lbl.textContent = 'เงินสดเกิน';
+        val.textContent = '+฿' + diff.toLocaleString('en-US', { minimumFractionDigits: 2 });
+      } else {
+        card.className = 'diff-card diff-short';
+        lbl.textContent = 'เงินสดขาด';
+        val.textContent = '-฿' + Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: 2 });
+      }
+    }
+    function openShiftConfirm() {
+      const actual = Number(document.getElementById('actualCashInput').value || 0);
+      const diff = actual - state.expectedCash;
+      document.getElementById('confirmActual').textContent = '฿' + actual.toLocaleString('en-US', { minimumFractionDigits: 2 });
+      document.getElementById('confirmDiff').textContent = diff === 0
+        ? '฿0.00 (ครบพอดี)'
+        : (diff > 0 ? `+฿${diff.toFixed(2)} (เกิน)` : `-฿${Math.abs(diff).toFixed(2)} (ขาด)`);
+      document.getElementById('shiftConfirmModal').classList.add('open');
+    }
+    function closeShiftConfirm() { document.getElementById('shiftConfirmModal').classList.remove('open'); }
+    function confirmShiftClose() {
+      closeShiftConfirm();
+      showToast('ปิดกะเรียบร้อยแล้ว — บันทึกยอดเงินสดลงระบบ');
+    }
+
+    // Initialize from URL query (?screen=...) or hash (#...) & ?clean=1
+    (function init() {
+      const params = new URLSearchParams(location.search);
+      if (params.get('clean') === '1') document.body.classList.add('clean-mode');
+      const initial = params.get('screen') || location.hash.replace('#', '') || 'tables';
+      if (params.get('offline') === '1') toggleNet();
+      if (params.get('role') === 'server') toggleRole();
+      goScreen(initial);
+      renderCash();
+      updateShiftDiff();
+      // Keep 5.4 offline cash warning visible on Void screen preview if ?offline=1 or cash selected
+      if (initial === 'void' && !state.offline) {
+        // Show warning clearly for review by default when viewing Void screen
+        document.getElementById('offlineCashWarn').style.display = 'flex';
+      }
+    })();
+  </script>
+</body>
+</html>

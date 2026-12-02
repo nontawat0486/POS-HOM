@@ -559,7 +559,9 @@ describe('preview seed compatibility', () => {
     expect(menu.recipes.some((r) => r.variant_id !== null)).toBe(true)
 
     // Existing Step 2 review & outbox fixtures stay intact
-    expect(await db.table('orders').count()).toBe(4)
+    expect(
+      await db.table('orders').where('id').anyOf(['preview-o1', 'preview-o2', 'preview-o3', 'preview-o4']).count(),
+    ).toBe(4)
     expect(await db.sync_conflicts.count()).toBe(6)
     expect(await db.outbox.where('status').equals('failed').count()).toBe(5)
   })

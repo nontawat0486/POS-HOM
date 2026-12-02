@@ -4,10 +4,10 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0007` apply แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว 1 ธ.ค. 2026) |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0008` apply แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
 | 3 | เมนู ตัวเลือก สูตร | เสร็จ (2 ธ.ค. 2026: `features/menu/`, Vitest 135/135, PGlite 338/338, `vite build`, Claude `Reviewer` Pass, `EndUsersTest` 8/8 Pass บน `pos-preview`) |
-| 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | ยังไม่เริ่ม |
+| 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | เสร็จ (2 ธ.ค. 2026: `0008_order_commands.sql` apply ขึ้น Supabase แล้ว + Vitest 159/159 + PGlite 387/387 + `vite build` + Claude `Reviewer` Pass + `EndUsersTest` 8/8 Pass + เก็บ 3 จุดเล็กแล้ว) |
 | 5 | KDS + print bridge | ยังไม่เริ่ม |
 | 6 | สต็อก | ยังไม่เริ่ม |
 | 7 | รายงาน + ทดสอบก่อนใช้จริง | ยังไม่เริ่ม |
@@ -37,8 +37,8 @@
 
 ## การทดสอบ
 - `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `npm run test` (Vitest 135 ข้อ, 8 ไฟล์): outbox, pull (cursor pin เฉพาะ pending + discard rewind), `syncEngine` (`pullUserId` auth actor + `resolveUserName`), `review` (`loadLookup` scoped reads), `menu` (คำนวณสตางค์/ต้นทุน/กำไร/stock effects, ขอบเขตบนและตรวจชื่อ/วัตถุดิบซ้ำ, CRUD หมวดหมู่/เมนู/ขนาด/ตัวเลือก/สูตร ผ่าน `saveRow`/`saveRows`/`softDelete`, `seedPreview`), `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
-- `npm run test:db` (PGlite 338 ข้อ): migration `0001`–`0007` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + rollback `0007`→`0005`
+- `npm run test` (Vitest 159 ข้อ, 12 ไฟล์): `billNo` (เลขบิลแยกต่อเครื่อง/รีเซ็ตรายวัน), `promptpay` (EMVCo payload + CRC-16/CCITT-FALSE + QR SVG ในเครื่อง), `stock` (ตัดสต็อก `made`/`retail` + `sale_return`), `orderCommands` (`pay_bill` รวมกัน `unsent_lines`, `cancel_bill`, `void_line` รวมเคสกันคืนสต็อกซ้ำผ่าน `pushOutbox`+`pullAll`, `set_discount`, `sendLinesToKitchen`, สรุปกะและส่วนต่างเป็นสตางค์, role guard ใน `core.ts`, chained undo/blocker, ไม่แสดง/ไม่ซ้ำ `ความหวาน` เมื่อมีกลุ่มตัวเลือกและแยกข้อความ Void PromptPay/เงินสด), `outbox`, `pull`, `syncEngine`, `review`, `menu`, `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
+- `npm run test:db` (PGlite 387 ข้อ): migration `0001`–`0008` + seed + สิทธิ์ server/cashier/owner/anon + `BILL_LIFECYCLE` + Step 4 commands (`pay_bill` รวม `unsent_lines`, `cancel_bill`, `void_line` ใช้ `return_id` จากเครื่อง, `set_discount`) + rollback `0008`→`0007`→`0006`→`0005`
 - `npm run build`: ผ่าน (`vite build` + PWA precache)
 - ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
   - หน้า login จริง: ผ่าน (`1024×768` และ `768×1024`), login ผิดได้ข้อความไทยจาก Supabase จริง
@@ -52,6 +52,16 @@
   - `app/src/dev/preview.ts`: เพิ่มข้อมูลตัวอย่าง `categories`, `stock_items`, `menu_items`, `item_variants`, `modifier_groups`, `modifiers`, `modifier_effects`, `item_modifier_groups`, `recipes` ใน `pos-preview` โดยคง fixture เดิม (`preview-o1..o4`, `sync_conflicts`, `outbox`) ครบถ้วน
   - `app/src/features/menu/menu.test.ts`: Vitest 11 ข้อ ผ่านครบ + เก็บงานตรวจจาก `Claude-Reviewer` (ปรับ `.badge` เป็น `18px`, จำกัดช่วงราคา/ปริมาณกัน overflow, กันชื่อขนาดซ้ำและวัตถุดิบซ้ำใน `modifier_effects`) + ผ่าน `EndUsersTest` 8/8 ข้อบน `?db=pos-preview&reset=1` แล้ว
 
+## สเต็ป 4: สิ่งที่มีแล้ว (2 ธ.ค. 2026)
+- Migration `supabase/migrations/0008_order_commands.sql` + Rollback `docs/rollback/0008_order_commands.down.sql` (ทดสอบบน PGlite ผ่าน 387 ข้อ ยังไม่ apply ขึ้น Supabase จริง):
+  - ขยาย `run_command()` รองรับ `pay_bill` (ล็อกบิล `for update`, คำนวณ `total` ใหม่, เทียบ `expected_total`, แยกจ่ายในคำสั่งเดียว Q9), `cancel_bill` (Q1, คืนสต็อกเฉพาะ `sent` / ลงของเสีย `audit_log` หลังทำ), `void_line` (Q4/Q5/Q6, เซิร์ฟเวอร์ตรวจสถานะจริง), `set_discount` (Q6/Q12, อัปเดต `discount_total` + `total` + `audit_log`)
+- Core libraries (`app/src/lib/`): `billNo.ts` (`{deviceCode}-{YYMMDD}-{4-digit}` แยกต่อเครื่อง), `promptpay.ts` (EMVCo + CRC-16/CCITT-FALSE + QR SVG ในเครื่อง), `stock.ts` (`sale` / `sale_return`), `paymentProvider.ts` (interface `PaymentProvider` + Type A manual confirm), `orderCommands.ts` + `core.ts` / `repo.ts` / `outbox.ts` / `review.ts` (chained command undo/blocker + `sendToKitchen` atomic batch + ข้อความไทย Q8)
+- หน้าจอขายหน้าร้าน (`app/src/features/orders/` + `App.tsx` + `styles.css` + `dev/preview.ts`):
+  - `TablesScreen`: ผังโต๊ะ `T1`–`T6` (`ว่าง` / `มีลูกค้า` + ยอดรวม + เวลานั่ง + สรุปสถานะอาหาร), `+ สั่งกลับบ้าน`, `+ สั่งล่วงหน้า`, แท็บ `บิลวันนี้`, ปุ่ม `เปิดกะ`/`ปิดกะ` (C/O)
+  - `OrderScreen`: สั่งอาหาร 2 คอลัมน์, `ModifierModal` (ใส่/แก้ตัวเลือกได้เฉพาะ `new` ตาม Q3), `ส่งเข้าครัว` ตัดสต็อกพร้อมกัน, `เสิร์ฟแล้ว`, `ย้ายโต๊ะ`, `ส่วนลด` / `ยกเลิกบิล` / `VoidLineDialog` (C/O)
+  - `PaymentScreen` + `ReceiptPreview` + `VoidBillDialog`: เงินสด + ปุ่มธนบัตรด่วน + คิดเงินทอน, PromptPay QR (Type A) + แยกจ่าย (Q9), ใบเสร็จ 80mm + `พิมพ์ใบเสร็จ` (`print_jobs`), Void บิลพร้อมเลือกคืน PromptPay/เงินสด + คำเตือนคืนเงินสดตอนออฟไลน์ + ป้าย `Void แล้ว (รอส่ง)` + ตราประทับ `VOID`
+  - `ShiftCloseScreen`: เปิดกะ + สรุปยอดกะ (หักเงินคืนสดจาก Void ก3) + นับเงินสดจริงเทียบส่วนต่าง + กล่องยืนยันปิดกะ
+
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
 - `supabaseRemote.ts` ส่วนที่คุยกับ Supabase จริง (unit test ใช้ remote จำลอง ทดสอบเฉพาะ `classifyError`)
@@ -61,6 +71,7 @@
 - Realtime ส่ง event จริง
 - ร้านอื่นมองไม่เห็นข้อมูลกัน: ทดสอบบน Postgres 16 ในสเต็ป 1 ยังไม่อยู่ในชุดทดสอบ PGlite
 - policy ของ owner แบบครบทุกตาราง, flow ของ orders/payments ทั้งเส้น
+- `EndUsersTest` บนเบราว์เซอร์สำหรับสเต็ป 4 (`?db=pos-preview&reset=1` แนวนอน `1024×768` และแนวตั้ง `768×1024`) และ apply `0008_order_commands.sql` ขึ้น Supabase จริง (ต้องขออนุมัติเจ้าของก่อน)
 
 ## งานค้างของสเต็ป 2
 - ไอคอน PWA มีแค่ `icon.svg` iOS ต้องการ PNG 180x180 สำหรับ apple-touch-icon

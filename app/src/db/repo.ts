@@ -133,9 +133,11 @@ export async function queueCommand(db: PosDB, ctx: WriteCtx, q: QueuedCommand): 
   const t = tableByName('commands')
   const effectTables = [...new Set(q.effects.map((e) => e.table))]
   const touches = q.effects.map((e) => rowRef(e.table, rowKey(tableByName(e.table), e.row)))
-  // The command waits for any refused row it points at: its bill, and the payments it refunds
+  // The command waits for any refused row it points at: its bill, line, and the payments it refunds
   const parents = [
     ...parentRefs(t, q.cmd),
+    ...(q.cmd.order_line_id ? [rowRef('order_lines', String(q.cmd.order_line_id))] : []),
+    ...(q.parents ?? []),
     ...(Array.isArray(q.cmd.refunds) ? (q.cmd.refunds as Row[]) : []).map((r) => rowRef('payments', String(r.payment_id))),
   ]
   await db.transaction('rw', [db.outbox, db.table(t.name), ...effectTables.map((n) => db.table(n))], async () => {
@@ -171,7 +173,11 @@ export async function voidPaidBill(
 ): Promise<void> {
   const order = (await db.table('orders').get(orderId)) as Row | undefined
   if (!order) throw new Error(`orders: row ${orderId} is not on this device`)
-  if (await db.outbox.filter((e) => e.op === 'command' && e.row.order_id === orderId && e.status === 'pending').count()) {
+  if (
+    await db.outbox
+      .filter((e) => e.op === 'command' && e.row.type === 'void_bill' && e.row.order_id === orderId && e.status === 'pending')
+      .count()
+  ) {
     throw new Error('this bill already has a command waiting to be sent')
   }
   const payments = (await db.table('payments').where('order_id').equals(orderId).toArray()) as Row[]

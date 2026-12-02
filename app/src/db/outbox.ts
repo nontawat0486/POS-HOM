@@ -1,6 +1,6 @@
 import type { Remote, RemoteError } from './remote'
 import type { OutboxEntry, PosDB, Row } from './schema'
-import { ANY, parentRefs, rowRef, tableByName } from './tables'
+import { ANY, parentRefs, rowKey, rowRef, tableByName } from './tables'
 
 const BASE_BACKOFF_MS = 2_000
 export const MAX_BACKOFF_MS = 5 * 60_000
@@ -73,6 +73,21 @@ async function blockerOf(db: PosDB, head: OutboxEntry & { seq: number }): Promis
     const prev = await db.outbox.where('seq').below(head.seq).last()
     if (prev?.batch === head.batch && isEarlierFailure(prev)) return rootOf(prev)
   }
+
+  // An earlier failed command whose optimistic touches overlap what this entry reads or modifies
+  const touchNeed = new Set([rowRef(head.table, head.key), ...parents, ...(head.touches ?? [])])
+  const failedCmd = await db.outbox
+    .where('status')
+    .equals('failed')
+    .filter(
+      (e) =>
+        e.seq !== undefined &&
+        e.seq < head.seq &&
+        e.op === 'command' &&
+        (e.touches ?? []).some((t) => touchNeed.has(t)),
+    )
+    .first()
+  if (failedCmd && failedCmd.seq !== undefined) return rootOf({ ...failedCmd, seq: failedCmd.seq })
   return undefined
 }
 
@@ -89,11 +104,23 @@ export async function undoCommand(db: PosDB, seq: number): Promise<void> {
   await db.transaction('rw', [db.outbox, ...tables.map((t) => db.table(t))], async () => {
     const e = await db.outbox.get(seq)
     if (e?.op !== 'command' || !e.undo) return
+    const earlierRestored = new Set<string>()
+    const failedCmds = await db.outbox
+      .where('status')
+      .equals('failed')
+      .filter((x) => x.seq !== undefined && x.seq < seq && x.op === 'command' && x.undo === undefined)
+      .toArray()
+    for (const fc of failedCmds) {
+      for (const ref of fc.touches ?? []) earlierRestored.add(ref)
+    }
     for (const d of e.undo.del) {
       const t = tableByName(d.table)
       await db.table(d.table).delete(t.pk.length === 1 ? d.key : d.key.split('|'))
     }
-    for (const p of e.undo.put) await db.table(p.table).put(p.row)
+    for (const p of e.undo.put) {
+      const ref = rowRef(p.table, rowKey(tableByName(p.table), p.row))
+      if (!earlierRestored.has(ref)) await db.table(p.table).put(p.row)
+    }
     await db.outbox.update(seq, { undo: undefined })
   })
 }
@@ -104,7 +131,15 @@ export async function undoCommand(db: PosDB, seq: number): Promise<void> {
  */
 function createdByServer(result: Row | null | undefined): Record<string, Set<string>> {
   const out: Record<string, Set<string>> = {}
-  if (result && Array.isArray(result.refund_ids)) out.payments = new Set(result.refund_ids.map(String))
+  if (!result) return out
+  if (Array.isArray(result.refund_ids)) out.payments = new Set(result.refund_ids.map(String))
+  else if (Array.isArray(result.payment_ids)) out.payments = new Set(result.payment_ids.map(String))
+  const movIds = Array.isArray(result.movement_ids)
+    ? result.movement_ids
+    : Array.isArray(result.return_movement_ids)
+      ? result.return_movement_ids
+      : null
+  if (movIds) out.stock_movements = new Set(movIds.map(String))
   return out
 }
 

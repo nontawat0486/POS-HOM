@@ -544,6 +544,139 @@ console.log('BILL_LIFECYCLE table 2: action x bill status')
   await eq('ก4: Void บิลไม่คืนสต็อก (no movement for lines of voided bills)', null, `select count(*)::int from stock_movements where ref_id in ('${LV}')`, 0)
 }
 
+console.log('0008 step 4 order commands (pay_bill, cancel_bill, void_line, set_discount)')
+{
+  const id = (n) => `98000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const devA = (await one(`select id from devices where code='A'`)).id
+  const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`
+  let cmdSeq = 0
+  const cmd = (who, type, body) => `select run_command(${lit({
+    id: `88000000-0000-0000-0000-${String(++cmdSeq).padStart(12, '0')}`,
+    type, store_id: s, device_id: devA, actor_id: U[who], created_at: '2026-12-02T10:00:00Z', ...body,
+  })})`
+  const bill = (o, no) => `insert into orders (id, store_id, bill_no, channel, total) values ('${o}','${s}','S4-${no}','dine_in',0)`
+  const line = (l, o, price, qty = 1, st = 'new') => `insert into order_lines (id, store_id, order_id, menu_item_id, qty, unit_price, status, sent_at)
+    values ('${l}','${s}','${o}','${latte}',${qty},${price},'${st}',${st === 'new' ? 'null' : 'now()'})`
+
+  const B1 = id(1), B2 = id(2), B3 = id(3), B4 = id(4), B5 = id(5)
+  const L1 = id(11), L2 = id(12), L3 = id(13), L4 = id(14), L5 = id(15), L6 = id(16), L7 = id(17), L8 = id(18), L9 = id(19)
+  const P1 = id(31), P2 = id(32), P3 = id(33), P4 = id(34)
+  for (const q of [
+    bill(B1, 1), line(L1, B1, 55, 2, 'sent'), line(L2, B1, 65, 1, 'preparing'), line(L3, B1, 30, 1, 'new'),
+    bill(B2, 2), line(L4, B2, 60, 1, 'sent'), line(L5, B2, 80, 1, 'preparing'), line(L6, B2, 40, 1, 'new'),
+    bill(B3, 3),
+    bill(B4, 4), line(L7, B4, 50, 1, 'ready'), line(L8, B4, 70, 1, 'served'), line(L9, B4, 25, 1, 'voided'),
+    bill(B5, 5),
+  ]) await as('cashier', q)
+  await ok('setup: sale movements for sent/preparing/ready lines', 'server', `insert into stock_movements (store_id, stock_item_id, type, qty, ref_table, ref_id) values
+    ('${s}','${bean}','sale',-36,'order_lines','${L1}'),
+    ('${s}','${bean}','sale',-18,'order_lines','${L2}'),
+    ('${s}','${bean}','sale',-18,'order_lines','${L4}'),
+    ('${s}','${bean}','sale',-18,'order_lines','${L5}'),
+    ('${s}','${bean}','sale',-18,'order_lines','${L7}')`)
+
+  // Direct call to cmd_* is denied
+  await denied('client cannot call cmd_pay_bill directly', 'owner', `select cmd_pay_bill('{}'::jsonb)`)
+  await denied('client cannot call cmd_void_line directly', 'owner', `select cmd_void_line('{}'::jsonb)`)
+
+  // set_discount
+  await refused('set_discount: server denied (42501)', 'server', cmd('server', 'set_discount', { order_id: B1, discount_total: 10, reason: 'ลด' }), /only owner\/cashier/)
+  await refused('set_discount: empty reason refused', 'cashier', cmd('cashier', 'set_discount', { order_id: B1, discount_total: 10, reason: '  ' }), /discount_needs_reason/)
+  await refused('set_discount: negative refused', 'cashier', cmd('cashier', 'set_discount', { order_id: B1, discount_total: -5, reason: 'ลด' }), /bad_discount/)
+  await refused('set_discount: exceeds subtotal refused', 'cashier', cmd('cashier', 'set_discount', { order_id: B1, discount_total: 500, reason: 'ลด' }), /discount_exceeds_total/)
+  await ok('set_discount: cashier sets 15 baht discount on B1 (subtotal 205 -> total 190)', 'cashier',
+    cmd('cashier', 'set_discount', { order_id: B1, discount_total: 15, reason: 'ลูกค้าประจำ' }))
+  await eq('B1 discount_total / total updated', null, `select discount_total || '/' || total from orders where id='${B1}'`, '15.00/190.00')
+  await eq('set_discount wrote audit_log', null, `select action || '/' || amount || '/' || reason from audit_log where ref_id='${B1}' and action='discount'`, 'discount/15.00/ลูกค้าประจำ')
+
+  // void_line
+  await ok('void_line: server voids unsent new line L3 without reason (Q5)', 'server',
+    cmd('server', 'void_line', { order_id: B1, order_line_id: L3, reason: '' }))
+  await eq('new line L3 voided, no audit_log, no stock movement', null,
+    `select (select status::text from order_lines where id='${L3}') || '/' || (select count(*) from audit_log where ref_id='${L3}') || '/' || (select count(*) from stock_movements where ref_id='${L3}')`, 'voided/0/0')
+  await refused('void_line: server denied on sent line L1 (42501)', 'server',
+    cmd('server', 'void_line', { order_id: B1, order_line_id: L1, reason: 'ผิด' }), /only owner\/cashier/)
+  await refused('void_line: cashier needs reason on sent line', 'cashier',
+    cmd('cashier', 'void_line', { order_id: B1, order_line_id: L1, reason: '  ' }), /void_needs_reason/)
+  const beanBeforeVoidSent = Number((await one(`select on_hand from stock_levels where stock_item_id='${bean}'`)).on_hand)
+  const smL1 = (await one(`select id from stock_movements where ref_id='${L1}' and type='sale'`)).id
+  const R_L1 = id(91)
+  await ok('void_line: cashier voids sent line L1 -> returns sale_return +36 with client return_id (Q4)', 'cashier',
+    cmd('cashier', 'void_line', { order_id: B1, order_line_id: L1, reason: 'ลูกค้าเปลี่ยนใจ', return_movements: [{ sale_id: smL1, return_id: R_L1 }] }))
+  const beanAfterVoidSent = Number((await one(`select on_hand from stock_levels where stock_item_id='${bean}'`)).on_hand)
+  if (beanAfterVoidSent - beanBeforeVoidSent === 36) { pass++; console.log('  ok   void_line sent returned +36 stock') } else { fail++; console.log('  FAIL stock delta =', beanAfterVoidSent - beanBeforeVoidSent) }
+  await eq('void_line sent used client return_id', null,
+    `select id = '${R_L1}' from stock_movements where ref_id='${L1}' and type='sale_return'`, true)
+  await eq('void_line sent: audit_log waste=false', null,
+    `select action || '/' || (detail->>'waste') || '/' || (detail->>'stock_returned') from audit_log where ref_id='${L1}' and action='void_line'`, 'void_line/false/true')
+  await refused('void_line: cannot void already voided line L1', 'cashier',
+    cmd('cashier', 'void_line', { order_id: B1, order_line_id: L1, reason: 'ซ้ำ' }), /line_locked/)
+
+  // Q6: kitchen moved L7 ready -> server sees real status, does NOT return stock, logs waste (never waste movement)
+  await ok('void_line: owner voids ready line L7 -> NO stock return, logs waste in audit_log', 'owner',
+    cmd('owner', 'void_line', { order_id: B4, order_line_id: L7, reason: 'ทำหก' }))
+  await eq('void_line ready: stock_movements has no sale_return and no waste', null,
+    `select count(*)::int from stock_movements where ref_id='${L7}' and type in ('sale_return','waste')`, 0)
+  await eq('void_line ready: audit_log waste=true', null,
+    `select (detail->>'from_status') || '/' || (detail->>'waste') || '/' || (detail->>'stock_returned') from audit_log where ref_id='${L7}' and action='void_line'`, 'ready/true/false')
+  await ok('void_line: cashier voids preparing line L2 -> NO stock return, logs waste', 'cashier',
+    cmd('cashier', 'void_line', { order_id: B1, order_line_id: L2, reason: 'ลูกค้ารอนาน' }))
+  await eq('void_line preparing: audit_log waste=true, no waste movement', null,
+    `select (select count(*) from stock_movements where ref_id='${L2}' and type in ('sale_return','waste')) || '/' || (select detail->>'waste' from audit_log where ref_id='${L2}' and action='void_line')`, '0/true')
+
+  // pay_bill
+  await refused('pay_bill: server denied (42501)', 'server',
+    cmd('server', 'pay_bill', { order_id: B4, expected_total: 70, payments: [{ id: P1, method: 'cash', amount: 70, tendered: 100 }] }), /only owner\/cashier/)
+  await refused('pay_bill: empty bill B3 refused', 'cashier',
+    cmd('cashier', 'pay_bill', { order_id: B3, expected_total: 0, payments: [] }), /pay_empty_bill/)
+  // B1 still has L1 (sent), L2 (preparing), L3 (new)? Wait: L1-L3 were voided; add a temporary 'new' line on B4, test unsent_lines, then void it before paying B4
+  const L_UNSENT = id(29)
+  await ok('setup: unsent line on B4', 'server', line(L_UNSENT, B4, 30, 1, 'new'))
+  await refused('pay_bill: unsent new line refused (unsent_lines)', 'cashier',
+    cmd('cashier', 'pay_bill', { order_id: B4, expected_total: 100, payments: [{ id: P1, method: 'cash', amount: 100 }] }), /unsent_lines/)
+  await ok('cleanup: drop unsent line on B4', 'server', cmd('server', 'void_line', { order_id: B4, order_line_id: L_UNSENT, reason: '' }))
+  // On B4, L7 (50) and L9 (25) are voided; only L8 (70) is active!
+  await refused('pay_bill: expected_total mismatch refused (Q8)', 'cashier',
+    cmd('cashier', 'pay_bill', { order_id: B4, expected_total: 120, payments: [{ id: P1, method: 'cash', amount: 120 }] }), /total_mismatch/)
+  await refused('pay_bill: payment sum mismatch refused', 'cashier',
+    cmd('cashier', 'pay_bill', { order_id: B4, expected_total: 70, payments: [{ id: P1, method: 'cash', amount: 50 }] }), /payment_sum_mismatch/)
+  // Split payment on B4 (cash 30 + promptpay 40 = 70, Q9)
+  const payCmdId = `88000000-0000-0000-0000-${String(++cmdSeq).padStart(12, '0')}`
+  const payCmdPayload = { id: payCmdId, type: 'pay_bill', store_id: s, device_id: devA, actor_id: U.cashier, created_at: '2026-12-02T10:05:00Z',
+    order_id: B4, expected_total: 70, payments: [{ id: P1, method: 'cash', amount: 30, tendered: 50 }, { id: P2, method: 'promptpay', amount: 40, promptpay_ref: 'PP999' }] }
+  await ok('pay_bill: cashier pays B4 with split cash + promptpay (Q9)', 'cashier', `select run_command(${lit(payCmdPayload)})`)
+  await eq('B4 paid, total=70, closed_at set, 2 payments', null,
+    `select (select status::text from orders where id='${B4}') || '/' || (select total from orders where id='${B4}') || '/' || (select closed_at is not null from orders where id='${B4}') || '/' || (select count(*) from payments where order_id='${B4}')`, 'paid/70.00/true/2')
+  await eq('pay_bill idempotent resend returns same result', 'cashier',
+    `select run_command(${lit(payCmdPayload)}) = (select result from commands where id='${payCmdId}')`, true)
+  await refused('pay_bill: second tablet paying already paid B4 refused (Q8)', 'owner',
+    cmd('owner', 'pay_bill', { order_id: B4, expected_total: 70, payments: [{ id: P3, method: 'cash', amount: 70 }] }), /bill_already_paid/)
+
+  // cancel_bill
+  await refused('cancel_bill: server denied (42501)', 'server',
+    cmd('server', 'cancel_bill', { order_id: B2, reason: 'ผิดโต๊ะ' }), /only owner\/cashier/)
+  await refused('cancel_bill: empty reason refused', 'cashier',
+    cmd('cashier', 'cancel_bill', { order_id: B2, reason: '  ' }), /cancel_needs_reason/)
+  await refused('cancel_bill: paid bill B4 refused (bill_locked)', 'owner',
+    cmd('owner', 'cancel_bill', { order_id: B4, reason: 'ผิด' }), /bill_locked/)
+  // Open unpaid bill B5 has a manual payment row (e.g. legacy partial/in-flight) -> cancel_has_payment
+  await ok('setup: payment on B5', 'cashier', `insert into payments (id, store_id, order_id, method, amount) values ('${P4}','${s}','${B5}','cash',20)`)
+  await refused('cancel_bill: bill with payment refused (Q1)', 'cashier',
+    cmd('cashier', 'cancel_bill', { order_id: B5, reason: 'ยกเลิก' }), /cancel_has_payment/)
+  // Happy path cancel_bill on B2 (has sent L4 with -18g, preparing L5 with -18g, new L6)
+  const beanBeforeCancel = Number((await one(`select on_hand from stock_levels where stock_item_id='${bean}'`)).on_hand)
+  await ok('cancel_bill: cashier cancels B2 -> voids lines, returns sent L4 +18g, logs preparing L5 waste, audit_log cancel_bill', 'cashier',
+    cmd('cashier', 'cancel_bill', { order_id: B2, reason: 'ลูกค้าขอยกเลิกทั้งหมด' }))
+  const beanAfterCancel = Number((await one(`select on_hand from stock_levels where stock_item_id='${bean}'`)).on_hand)
+  if (beanAfterCancel - beanBeforeCancel === 18) { pass++; console.log('  ok   cancel_bill returned +18 for sent L4 only') } else { fail++; console.log('  FAIL cancel stock delta =', beanAfterCancel - beanBeforeCancel) }
+  await eq('B2 cancelled and all lines voided', null,
+    `select (select status::text from orders where id='${B2}') || '/' || (select count(*) from order_lines where order_id='${B2}' and status::text <> 'voided')`, 'cancelled/0')
+  await eq('B2 audit_log cancel_bill + L5 waste audit_log', null,
+    `select (select count(*) from audit_log where ref_id='${B2}' and action='cancel_bill') || '/' || (select count(*) from audit_log where ref_id='${L5}' and action='void_line' and (detail->>'waste')::boolean)`, '1/1')
+  await refused('set_discount on cancelled bill B2 refused', 'owner',
+    cmd('owner', 'set_discount', { order_id: B2, discount_total: 5, reason: 'ลด' }), /bill_locked/)
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
 for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`]]) {
@@ -559,7 +692,15 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0007, then 0006, then 0005')
+console.log('rollbacks: 0008, then 0007, then 0006, then 0005')
+await refusedFile('0008 rollback refuses while step 4 commands exist', 'docs/rollback/0008_order_commands.down.sql', /step 4 commands exist/)
+// Test only: clear step 4 commands behind triggers' back, leaving void_bill commands intact to verify 0008->0007 step
+await db.exec(`delete from commands where type in ('pay_bill','cancel_bill','void_line','set_discount')`)
+try { await db.exec(sql('docs/rollback/0008_order_commands.down.sql')); pass++; console.log('  ok   0008 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0008 rollback runs =>', e.message) }
+await eq('0008 functions gone', null, `select (to_regprocedure('cmd_pay_bill(jsonb)') is null and to_regprocedure('cmd_cancel_bill(jsonb)') is null and to_regprocedure('cmd_void_line(jsonb)') is null and to_regprocedure('cmd_set_discount(jsonb)') is null)::text`, 'true')
+await refused('pay_bill refused after 0008 rollback', 'owner',
+  `select run_command('${JSON.stringify({ id: '88000000-0000-0000-0000-000000000999', type: 'pay_bill', store_id: s, actor_id: U.owner })}'::jsonb)`, /unknown_command/)
 await refusedFile('0006 rollback refuses while 0007 is in place', 'docs/rollback/0006_closed_bill_lock_void.down.sql', /0007_commands\.down\.sql first/)
 await refusedFile('0007 rollback refuses while commands exist', 'docs/rollback/0007_commands.down.sql', /commands exist/)
 // Test only: clear the command rows behind the triggers' back, as the owner would after exporting them

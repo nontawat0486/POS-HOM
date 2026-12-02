@@ -11,6 +11,7 @@ import { getDevice } from './features/auth/authService'
 import { isConfigured } from './features/auth/clients'
 import { StaffPage } from './features/staff/StaffPage'
 import { MenuPage } from './features/menu/MenuPage'
+import { OrdersFlow } from './features/orders/OrdersFlow'
 import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
 import { useReviewCounts } from './features/review/useReview'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
@@ -86,7 +87,7 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'menu' | 'staff' | 'sync' | 'review'
+type Page = 'home' | 'orders' | 'menu' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
@@ -116,7 +117,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
     <div className="shell">
       <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
       <main className="content">
-        {activePage !== 'home' && !(activePage === 'menu' && editingMenu) && (
+        {activePage !== 'home' && activePage !== 'orders' && !(activePage === 'menu' && editingMenu) && (
           <div className="page">
             <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
               <Icon name="left" />
@@ -128,7 +129,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
           <section className="page">
             <h1>หน้าหลัก</h1>
             <div className="tile-grid">
-              <Tile icon="bag" label="ขาย" />
+              <Tile icon="bag" label="ขายหน้าร้าน" note="โต๊ะ ออเดอร์ ชำระเงิน ปิดกะ" onClick={() => setPage('orders')} />
               <Tile icon="utensils" label="ครัว" />
               <Tile icon="box" label="สต็อก" />
               <Tile icon="chart" label="รายงาน" />
@@ -147,6 +148,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
             </div>
           </section>
         )}
+        {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
         {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
         {activePage === 'staff' && isOwner && <StaffPage user={user} />}
         {activePage === 'sync' && <SyncIssuesPage role={user.role} />}
