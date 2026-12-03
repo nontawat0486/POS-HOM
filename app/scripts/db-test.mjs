@@ -11,14 +11,14 @@ const sql = (f) => readFileSync(join(root, f), 'utf8')
 
 // Minimal Supabase stand-in
 await db.exec(`
-  create role anon nologin; create role authenticated nologin;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
   create schema auth;
   create schema extensions;
-  create table auth.users (id uuid primary key, email text);
+  create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{}'::jsonb);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to authenticated, anon;
-  grant usage on schema public to authenticated, anon;
+  grant usage on schema public to authenticated, anon, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
   create publication supabase_realtime;
@@ -729,9 +729,150 @@ console.log('0009 staff username + first/last name')
   await denied('select * from profiles still denied', 'server', `select * from profiles`)
 }
 
+console.log('0010 atomic staff profile trigger on auth.users')
+{
+  const id = (n) => `9a000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`
+  const T1 = id(1), T2 = id(2), T3 = id(3), T4 = id(4), T5 = id(5), T6 = id(6), T7 = id(7), T8 = id(8), T9 = id(9), T10 = id(10)
+
+  // Helper simulating GoTrue admin.createUser transaction: INSERT auth.users, then UPDATE raw_app_meta_data
+  async function gotrueCreate(userId, email, staffProfile) {
+    await db.exec('begin')
+    try {
+      await db.exec(`insert into auth.users (id, email, raw_app_meta_data) values ('${userId}', '${email}', '{"provider":"email","providers":["email"]}'::jsonb)`)
+      await db.exec(`update auth.users set raw_app_meta_data = raw_app_meta_data || ${lit({ staff_profile: staffProfile })} where id = '${userId}'`)
+      await db.exec('commit')
+    } catch (e) {
+      await db.exec('rollback')
+      throw e
+    }
+  }
+  async function expectRollback(name, fn, re) {
+    try {
+      await fn()
+      fail++; console.log('  FAIL', name, '=> was allowed')
+    } catch (e) {
+      if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) }
+      else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
+    }
+  }
+
+  // 1. Happy path via GoTrue 2-step transaction (INSERT + UPDATE raw_app_meta_data)
+  try {
+    await gotrueCreate(T1, 'noi@homprippri.local', {
+      store_id: s, username: 'noi', first_name: 'น้อย', last_name: 'สุขใจ', display_name: 'พี่น้อย', role: 'cashier',
+    })
+    pass++; console.log('  ok   GoTrue tx creates auth.users + profiles atomically')
+  } catch (e) { fail++; console.log('  FAIL GoTrue tx creates staff =>', e.message) }
+  await eq('0010 profile created with exact fields', null,
+    `select store_id || '/' || username || '/' || first_name || '/' || last_name || '/' || display_name || '/' || role::text || '/' || active from profiles where user_id = '${T1}'`,
+    `${s}/noi/น้อย/สุขใจ/พี่น้อย/cashier/true`)
+
+  // Subsequent unrelated raw_app_meta_data update must not fail or re-insert
+  await ok('unrelated raw_app_meta_data update after creation is a no-op', null,
+    `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"providers":["email"]}'::jsonb where id = '${T1}'`)
+
+  // 2. Happy path via single-statement INSERT with display_name omitted (defaults to first_name)
+  await ok('single INSERT with staff_profile creates profile and defaults display_name to first_name', null,
+    `insert into auth.users (id, email, raw_app_meta_data) values ('${T2}', 'somsri@homprippri.local', ${lit({
+      staff_profile: { store_id: s, username: 'somsri', first_name: 'สมศรี', last_name: 'มานะ', role: 'server' },
+    })})`)
+  await eq('0010 display_name defaults to first_name', null,
+    `select display_name || '/' || role::text from profiles where user_id = '${T2}'`, 'สมศรี/server')
+
+  // 3. Duplicate username in GoTrue tx -> fails AND rolls back auth.users (zero orphan account)
+  await expectRollback('duplicate username in GoTrue tx rolls back auth.users', () =>
+    gotrueCreate(T3, 'noi@homprippri.local', {
+      store_id: s, username: 'noi', first_name: 'น้อย2', last_name: 'ซ้ำ', role: 'server',
+    }), /profiles_username_uq/)
+  await eq('no orphan auth.users left after duplicate username (GoTrue tx)', null,
+    `select count(*)::int from auth.users where id = '${T3}'`, 0)
+
+  // 4. Duplicate username on single INSERT -> fails AND rolls back auth.users
+  await refused('duplicate username on single INSERT rolls back auth.users', null,
+    `insert into auth.users (id, email, raw_app_meta_data) values ('${T4}', 'somchai@homprippri.local', ${lit({
+      staff_profile: { store_id: s, username: 'somchai', first_name: 'ซ้ำ', last_name: 'ซ้ำ', role: 'server' },
+    })})`, /profiles_username_uq/)
+  await eq('no orphan auth.users left after duplicate username (single INSERT)', null,
+    `select count(*)::int from auth.users where id = '${T4}'`, 0)
+
+  // 5. Non-existent store_id FK failure -> rolls back auth.users
+  await expectRollback('missing store_id FK failure rolls back auth.users', () =>
+    gotrueCreate(T5, 'ghost@homprippri.local', {
+      store_id: 'ffffffff-ffff-ffff-ffff-ffffffffffff', username: 'ghost', first_name: 'ผี', last_name: 'ไม่มีร้าน', role: 'server',
+    }), /profiles_store_id_fkey|foreign key/)
+  await eq('no orphan auth.users left after FK failure', null,
+    `select count(*)::int from auth.users where id = '${T5}'`, 0)
+
+  // 6. Forbidden role 'owner' -> rolls back auth.users
+  await expectRollback('owner role in staff_profile rejected and rolls back auth.users', () =>
+    gotrueCreate(T6, 'evil@homprippri.local', {
+      store_id: s, username: 'evil', first_name: 'ปลอม', last_name: 'สิทธิ์', role: 'owner',
+    }), /role must be cashier or server/)
+  await eq('no orphan auth.users left after forbidden role', null,
+    `select count(*)::int from auth.users where id = '${T6}'`, 0)
+
+  // 7. Invalid username format (profiles_username_chk) -> rolls back auth.users
+  await expectRollback('invalid username format rejected and rolls back auth.users', () =>
+    gotrueCreate(T7, 'ab@homprippri.local', {
+      store_id: s, username: 'ab', first_name: 'สั้น', last_name: 'ไป', role: 'server',
+    }), /profiles_username_chk/)
+  await eq('no orphan auth.users left after invalid username', null,
+    `select count(*)::int from auth.users where id = '${T7}'`, 0)
+
+  // 8. Email / username mismatch -> rolls back auth.users
+  await expectRollback('email/username mismatch rejected and rolls back auth.users', () =>
+    gotrueCreate(T8, 'other@homprippri.local', {
+      store_id: s, username: 'mismatch', first_name: 'ไม่', last_name: 'ตรง', role: 'server',
+    }), /email mismatch/)
+  await eq('no orphan auth.users left after email mismatch', null,
+    `select count(*)::int from auth.users where id = '${T8}'`, 0)
+
+  // 9. Empty first_name -> rolls back auth.users
+  await expectRollback('empty first_name rejected and rolls back auth.users', () =>
+    gotrueCreate(T9, 'noname@homprippri.local', {
+      store_id: s, username: 'noname', first_name: '   ', last_name: 'มีนามสกุล', role: 'server',
+    }), /valid first_name/)
+  await eq('no orphan auth.users left after empty first_name', null,
+    `select count(*)::int from auth.users where id = '${T9}'`, 0)
+
+  // 10. Non-staff auth.users insert (no staff_profile) still succeeds without auto-creating profile
+  await ok('non-staff auth.users insert without staff_profile succeeds', null,
+    `insert into auth.users (id, email, raw_app_meta_data) values ('${T10}', 'owner2@example.com', '{"provider":"email"}'::jsonb)`)
+  await eq('non-staff auth.users has no auto-created profile', null,
+    `select count(*)::int from profiles where user_id = '${T10}'`, 0)
+
+  // 11. Trigger function is not callable by authenticated or anon; readiness RPC is service_role only
+  await denied('authenticated cannot call create_staff_profile_from_auth()', 'owner', `select create_staff_profile_from_auth()`)
+  await denied('owner cannot call staff_profile_trigger_ready()', 'owner', `select staff_profile_trigger_ready()`)
+  await denied('cashier cannot call staff_profile_trigger_ready()', 'cashier', `select staff_profile_trigger_ready()`)
+  await denied('server cannot call staff_profile_trigger_ready()', 'server', `select staff_profile_trigger_ready()`)
+
+  await db.exec(`set role service_role`)
+  try {
+    const ready = (await db.query(`select staff_profile_trigger_ready() as ok`)).rows[0].ok
+    if (ready === true) { pass++; console.log('  ok   service_role calls staff_profile_trigger_ready() = true') }
+    else { fail++; console.log('  FAIL service_role staff_profile_trigger_ready() =', ready) }
+  } finally {
+    await db.exec(`reset role`)
+  }
+
+  // Disabling the trigger makes staff_profile_trigger_ready() return false
+  await db.exec(`alter table auth.users disable trigger trg_auth_users_create_staff_profile`)
+  await db.exec(`set role service_role`)
+  try {
+    const readyDisabled = (await db.query(`select staff_profile_trigger_ready() as ok`)).rows[0].ok
+    if (readyDisabled === false) { pass++; console.log('  ok   staff_profile_trigger_ready() = false when trigger disabled') }
+    else { fail++; console.log('  FAIL staff_profile_trigger_ready() when disabled =', readyDisabled) }
+  } finally {
+    await db.exec(`reset role`)
+    await db.exec(`alter table auth.users enable trigger trg_auth_users_create_staff_profile`)
+  }
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
-for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`]]) {
+for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()']]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
@@ -744,7 +885,11 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0009, then 0008, then 0007, then 0006, then 0005')
+console.log('rollbacks: 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+try { await db.exec(sql('docs/rollback/0010_staff_profile_trigger.down.sql')); pass++; console.log('  ok   0010 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0010 rollback runs =>', e.message) }
+await eq('0010 trigger and functions gone', null,
+  `select (to_regprocedure('public.create_staff_profile_from_auth()') is null and to_regprocedure('public.staff_profile_trigger_ready()') is null and not exists (select 1 from pg_trigger where tgname = 'trg_auth_users_create_staff_profile'))::text`, 'true')
 try { await db.exec(sql('docs/rollback/0009_staff_username.down.sql')); pass++; console.log('  ok   0009 rollback runs') }
 catch (e) { fail++; console.log('  FAIL 0009 rollback runs =>', e.message) }
 await eq('0009 columns gone', null,

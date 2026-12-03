@@ -3,10 +3,30 @@ import { useState, type FormEvent } from 'react'
 import { Avatar, RoleChip } from '../../components/Brand'
 import { Icon } from '../../components/Icon'
 import { db } from '../../core'
-import type { LocalUser } from '../../db/schema'
+import type { LocalUser, Profile } from '../../db/schema'
 import { useOnline } from '../../hooks'
 import { normalizeUsername } from '../../lib/username'
-import { ROLE_LABEL, UserError, createStaff, resetStaffPin, validateCreateStaffInput, type StaffRole } from '../auth/authService'
+import {
+  ROLE_LABEL,
+  UserError,
+  createStaff,
+  resetStaffPin,
+  validateCreateStaffInput,
+  type CreatedStaff,
+  type StaffRole,
+} from '../auth/authService'
+
+/** Secondary line in the staff list: full name and exact login username (no leading @). */
+export function formatStaffDetails(p: Pick<Profile, 'first_name' | 'last_name' | 'username'>): string {
+  const fullName = [p.first_name?.trim(), p.last_name?.trim()].filter(Boolean).join(' ')
+  const loginUsername = p.username?.trim() ?? ''
+  return [fullName, loginUsername].filter(Boolean).join(' · ')
+}
+
+/** Confirmation notice after creating staff, showing the exact login username (no leading @). */
+export function formatStaffCreatedNotice(created: Pick<CreatedStaff, 'display_name' | 'username'>): string {
+  return `เพิ่ม ${created.display_name} (ชื่อผู้ใช้: ${created.username}) แล้ว ให้เข้าสู่ระบบบนแท็บเล็ตด้วยชื่อผู้ใช้และรหัสผ่าน แล้วตั้ง PIN`
+}
 
 interface Props {
   user: LocalUser
@@ -72,9 +92,7 @@ export function StaffPage({ user }: Props) {
       setUsername('')
       setPassword('')
       setShowPassword(false)
-      setNotice(
-        `เพิ่ม ${created.display_name} (@${created.username}) แล้ว ให้เข้าสู่ระบบบนแท็บเล็ตด้วยชื่อผู้ใช้และรหัสผ่าน แล้วตั้ง PIN`,
-      )
+      setNotice(formatStaffCreatedNotice(created))
     } catch (e) {
       setFormError(e instanceof UserError ? e.message : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง')
     } finally {
@@ -90,8 +108,7 @@ export function StaffPage({ user }: Props) {
 
       <ul className="staff-list">
         {staff.map((p) => {
-          const fullName = [p.first_name?.trim(), p.last_name?.trim()].filter(Boolean).join(' ')
-          const details = [fullName, p.username ? `@${p.username}` : ''].filter(Boolean).join(' · ')
+          const details = formatStaffDetails(p)
           return (
             <li key={p.user_id}>
               <Avatar name={p.display_name} small />

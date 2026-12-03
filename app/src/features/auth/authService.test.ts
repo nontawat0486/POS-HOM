@@ -183,4 +183,52 @@ describe('authService username login & createStaff', () => {
     })
     await expect(createStaff(valid)).rejects.toThrow(new UserError('เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง'))
   })
+
+  it('signs in directly using the exact username shown on StaffPage after createStaff', async () => {
+    session.set('owner-1')
+    vi.spyOn(engine, 'kick').mockImplementation(() => {})
+    const created = {
+      user_id: 'u-noi',
+      username: 'noi',
+      first_name: 'น้อย',
+      last_name: 'สุขใจ',
+      display_name: 'น้อย',
+      role: 'cashier' as const,
+    }
+    mockInvoke.mockResolvedValueOnce({ data: created, error: null })
+    const res = await createStaff({
+      firstName: 'น้อย',
+      lastName: 'สุขใจ',
+      username: 'noi',
+      password: 'password123',
+      role: 'cashier',
+    })
+
+    const { formatStaffDetails } = await import('../staff/StaffPage')
+    const displayedUsername = formatStaffDetails(res).split(' · ')[1] ?? ''
+    expect(displayedUsername).toBe('noi')
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: { user: { id: 'u-noi' }, session: { access_token: 'at', refresh_token: 'rt' } },
+      error: null,
+    })
+    mockSetSession.mockResolvedValueOnce({ error: null })
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: {
+        ...created,
+        store_id: 's1',
+        active: true,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      error: null,
+    })
+
+    const signed = await signIn(displayedUsername, 'password123')
+    expect(mockSignInWithPassword).toHaveBeenLastCalledWith({
+      email: 'noi@homprippri.local',
+      password: 'password123',
+    })
+    expect(signed.profile?.username).toBe('noi')
+  })
 })
