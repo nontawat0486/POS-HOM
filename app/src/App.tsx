@@ -10,6 +10,7 @@ import { LoginFlow } from './features/auth/LoginFlow'
 import { getDevice } from './features/auth/authService'
 import { isConfigured } from './features/auth/clients'
 import { StaffPage } from './features/staff/StaffPage'
+import { KdsPage } from './features/kds/KdsPage'
 import { MenuPage } from './features/menu/MenuPage'
 import { OrdersFlow } from './features/orders/OrdersFlow'
 import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
@@ -44,10 +45,18 @@ function Main() {
 
   useEffect(() => {
     engine.start()
-    const kick = () => engine.kick()
-    window.addEventListener('online', kick)
+    const onOnline = () => {
+      engine.refreshRealtime()
+      engine.kick()
+    }
+    const onOffline = () => {
+      engine.refreshRealtime()
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
     return () => {
-      window.removeEventListener('online', kick)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
       engine.stop()
     }
   }, [])
@@ -87,7 +96,7 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'orders' | 'menu' | 'staff' | 'sync' | 'review'
+type Page = 'home' | 'orders' | 'kds' | 'menu' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
@@ -117,7 +126,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
     <div className="shell">
       <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
       <main className="content">
-        {activePage !== 'home' && activePage !== 'orders' && !(activePage === 'menu' && editingMenu) && (
+        {activePage !== 'home' && activePage !== 'orders' && activePage !== 'kds' && !(activePage === 'menu' && editingMenu) && (
           <div className="page">
             <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
               <Icon name="left" />
@@ -130,7 +139,12 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
             <h1>หน้าหลัก</h1>
             <div className="tile-grid">
               <Tile icon="bag" label="ขายหน้าร้าน" note="โต๊ะ ออเดอร์ ชำระเงิน ปิดกะ" onClick={() => setPage('orders')} />
-              <Tile icon="utensils" label="ครัว" />
+              <Tile
+                icon="utensils"
+                label="จอครัว/บาร์"
+                note={isOwner ? 'คิวอาหาร เครื่องดื่ม ตั้งค่าสถานี' : 'คิวอาหารและเครื่องดื่ม'}
+                onClick={() => setPage('kds')}
+              />
               <Tile icon="box" label="สต็อก" />
               <Tile icon="chart" label="รายงาน" />
               {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => setPage('menu')} />}
@@ -149,6 +163,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
           </section>
         )}
         {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
+        {activePage === 'kds' && <KdsPage user={user} onBackHome={() => setPage('home')} />}
         {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
         {activePage === 'staff' && isOwner && <StaffPage user={user} />}
         {activePage === 'sync' && <SyncIssuesPage role={user.role} />}

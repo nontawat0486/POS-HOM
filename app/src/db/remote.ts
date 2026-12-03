@@ -16,6 +16,11 @@ export type WriteResult = { ok: true } | RemoteError
 /** `result` is what run_command returned (e.g. void_bill: refund_ids, duplicate) */
 export type CommandResult = { ok: true; result?: Row | null } | RemoteError
 export type FetchResult = { ok: true; rows: Row[] } | RemoteError
+export type RealtimeState = 'live' | 'polling' | 'offline'
+
+export interface RealtimeSubscription {
+  unsubscribe(): void
+}
 
 export interface Remote {
   write(actorId: string, table: SyncTable, op: OutboxOp, row: Row): Promise<WriteResult>
@@ -31,4 +36,13 @@ export interface Remote {
    * every step in one transaction; a resend of the same command id returns the stored result.
    */
   runCommand(actorId: string, cmd: Row): Promise<CommandResult>
+  /**
+   * Subscribe to server-side change notifications for the active store so KDS and other tablets
+   * pull promptly instead of waiting for the polling interval.
+   */
+  subscribeChanges?(
+    storeId: string,
+    onEvent: () => void,
+    onStatus: (connected: boolean) => void,
+  ): RealtimeSubscription
 }

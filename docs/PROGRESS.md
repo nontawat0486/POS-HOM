@@ -4,11 +4,11 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0010` apply แล้ว, Edge Function `create-staff` v2 deploy แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0011` apply แล้ว, Edge Function `create-staff` v2 deploy แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
 | 3 | เมนู ตัวเลือก สูตร | เสร็จ (2 ธ.ค. 2026: `features/menu/`, Vitest 135/135, PGlite 338/338, `vite build`, Claude `Reviewer` Pass, `EndUsersTest` 8/8 Pass บน `pos-preview`) |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | เสร็จ (2 ธ.ค. 2026: `0008_order_commands.sql` apply ขึ้น Supabase แล้ว + Vitest 159/159 + PGlite 387/387 + `vite build` + Claude `Reviewer` Pass + `EndUsersTest` 8/8 Pass + เก็บ 3 จุดเล็กแล้ว) |
-| 5 | KDS + print bridge | ยังไม่เริ่ม |
+| 5 | KDS + print bridge | เสร็จ (3 ธ.ค. 2026: `0011_kds_stations.sql` apply ขึ้น Supabase แล้ว + Realtime pull + `features/kds/` + `print-bridge/` แบบ A Raster Bitmap + Vitest 190/190 & 12/12 + PGlite 499/499 + Claude `Reviewer` รอบ 3 Pass + `EndUsersTest` 4/4 Pass) |
 | 6 | สต็อก | ยังไม่เริ่ม |
 | 7 | รายงาน + ทดสอบก่อนใช้จริง | ยังไม่เริ่ม |
 
@@ -36,10 +36,11 @@
 - `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`, `username.ts` (แปลงชื่อผู้ใช้ ↔ `<username>@homprippri.local` และตรวจรูปแบบชื่อผู้ใช้/รหัสผ่าน)
 
 ## การทดสอบ
-- `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `npm run test` (Vitest 179 ข้อ, 16 ไฟล์): `username` (ตรวจรูปแบบชื่อผู้ใช้/รหัสผ่านและแปลงเป็นอีเมล), `authService` (`signIn` ด้วยชื่อผู้ใช้/อีเมล และ `createStaff` ผ่าน Edge Function + `FunctionsHttpError`), `StaffPage` (แสดงชื่อผู้ใช้ไม่มี `@` และคัดลอกไปล็อกอินได้ตรง ๆ), `createStaffHandler` (7 เคสสำหรับ `handleCreateStaff` รวมตรวจความพร้อม `0010` ก่อน `createUser` และไม่ตอบ `201` เมื่ออ่านโปรไฟล์ไม่ได้), `billNo` (เลขบิลแยกต่อเครื่อง/รีเซ็ตรายวัน), `promptpay` (EMVCo payload + CRC-16/CCITT-FALSE + QR SVG ในเครื่อง), `stock` (ตัดสต็อก `made`/`retail` + `sale_return`), `orderCommands` (`pay_bill` รวมกัน `unsent_lines`, `cancel_bill`, `void_line` รวมเคสกันคืนสต็อกซ้ำผ่าน `pushOutbox`+`pullAll`, `set_discount`, `sendLinesToKitchen`, สรุปกะและส่วนต่างเป็นสตางค์, role guard ใน `core.ts`, chained undo/blocker, ไม่แสดง/ไม่ซ้ำ `ความหวาน` เมื่อมีกลุ่มตัวเลือกและแยกข้อความ Void PromptPay/เงินสด), `outbox`, `pull`, `syncEngine`, `review`, `menu`, `voidBill`, `supabaseRemote`, UUIDv7, เงิน, PIN hash
-- `npm run test:db` (PGlite 448 ข้อ): migration `0001`–`0010` + seed + สิทธิ์ server/cashier/owner/anon/service_role + `BILL_LIFECYCLE` + Step 4 commands (`pay_bill` รวม `unsent_lines`, `cancel_bill`, `void_line` ใช้ `return_id` จากเครื่อง, `set_discount`) + `0009` username constraints/uniqueness/column grants + `0010` trigger สร้างโปรไฟล์ในธุรกรรมเดียว (ยืนยันไม่มีบัญชีค้างเมื่อสร้างโปรไฟล์ไม่สำเร็จ) + สิทธิ์ `staff_profile_trigger_ready()` + rollback `0010`→`0009`→`0008`→`0007`→`0006`→`0005`
-- `npm run build`: ผ่าน (`vite build` + PWA precache 16 รายการ; มีคำเตือน JS > 500 kB)
+- `app/` `npm run typecheck`: ผ่าน (`tsc --noEmit`)
+- `app/` `npm run test` (Vitest 190 ข้อ, 17 ไฟล์): เพิ่ม `kds` (8 ข้อ: จัดกลุ่ม FIFO แยกครัว/บาร์, กรองหมวด `none`, กฎ Q10 ทั้งแสดงผลและกันแก้บิลปิด/ลบ, หน้า `เสร็จแล้ววันนี้` 30 นาที, สร้าง `print_jobs` ตามโหมดสถานี, สิทธิ์ `owner` ใน `core.ts`, preview fixtures, แจ้งเตือนใบสั่งพิมพ์ไม่สำเร็จบน KDS, ตรวจ LAN/`.local` + พอร์ต 9100 และ auto-save `stores.kds_config` ร่วม batch กับใบทดสอบพิมพ์), `supabaseRemote` (5 ข้อ รวม `print_jobs` ใช้ `insert` / `ignoreDuplicates: true`), `syncEngine` (4 ข้อ รวม Realtime subscribe/debounce ~300ms/สถานะ `live | polling | offline`/unsubscribe), `orderCommands` (14 ข้อ รวมสร้าง `print_jobs` ใน batch เดียวตอน `sendLinesToKitchen`), ร่วมกับชุดทดสอบเดิมทั้งหมด (`username`, `authService`, `StaffPage`, `createStaffHandler`, `billNo`, `promptpay`, `stock`, `outbox`, `pull`, `review`, `menu`, `voidBill`, UUIDv7, เงิน, PIN hash)
+- `app/` `npm run test:db` (PGlite 499 ข้อ): migration `0001`–`0011` + seed + สิทธิ์ server/cashier/owner/anon/service_role + `BILL_LIFECYCLE` + Step 4 commands + `0009`/`0010` + `0011` (`categories.station`, `stores.kds_config` RLS, `print_jobs` ชนิด/สถานี/สถานะ `'printing'`/`error`, trigger `trg_print_jobs_guard` กันทดสอบพิมพ์เฉพาะ `owner`/`service_role`, กัน client ย้อนสถานะกลับเป็น `'pending'`, และยืนยันส่งซ้ำตอนออฟไลน์แบบ `ON CONFLICT DO NOTHING` ไม่ติด `42501` และคงสถานะ `'printed'`) + rollback `0011`→`0010`→`0009`→`0008`→`0007`→`0006`→`0005`
+- `app/` `npm run build`: ผ่าน (`tsc --noEmit && vite build` + PWA precache 16 รายการ; มีคำเตือน JS > 500 kB)
+- `print-bridge/` `npm run typecheck` + `npm run test` (Vitest 12 ข้อ, 1 ไฟล์) + `npm run build`: ผ่าน (`GS v 0` raster encoding, แสดงผลภาษาไทย/SVG/bitmap/ตัดอักขระควบคุม XML, ใบสั่งครัว/บาร์, ใบเสร็จ 80mm พร้อม PromptPay QR และตรา `VOID`, SSRF guard บังคับ IP วงร้าน/โดเมน `.local` และพอร์ต 9100 เท่านั้น, claim คิวแบบ atomic + retry TCP + แยก error การพิมพ์กับ DB, คิวอิสระแยกสถานี, ตัดใบสั่งเก่าเกินกำหนดโดยใช้เวลาเซิร์ฟเวอร์ `synced_at ?? created_at`, กู้คืนงาน `'printing'` ค้างเกิน `STUCK_PRINTING_MINUTES` (ค่าเริ่มต้น 2 นาที) เป็น `'failed'` เพื่อแจ้งเตือนบน KDS, `sendTcp9100` resolve ทันทีหลัง flush + กัน late error + ตั้ง timer ทำลาย socket ค้าง 2 วิ, `DRY_RUN=1`)
 - Deno (`create-staff`): โหลด `supabase/functions/create-staff/index.ts` + `handler.ts` และตอบ `OPTIONS 200 ok` ผ่านบนเครื่อง
 - ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
   - หน้า login จริง: ผ่าน (`1024×768` และ `768×1024`), login ผิดได้ข้อความไทยจาก Supabase จริง
@@ -69,6 +70,21 @@
 - Edge Function `supabase/functions/create-staff/handler.ts` + `index.ts` (**deploy v2 `ACTIVE` แล้ว**): ตรวจ `staff_profile_trigger_ready()` ก่อนเรียก `createUser` (ไม่พร้อมตอบ `503`), ไม่ตอบ `201` เมื่ออ่าน `profiles` ไม่ได้ และตรวจ `{ error }` ของ `deleteUser`
 - หน้าพนักงาน `app/src/features/staff/StaffPage.tsx`: เอา `@` หน้าชื่อผู้ใช้ออก แสดง `noi` ตรงกับที่ล็อกอินได้จริงทั้งในรายชื่อและข้อความยืนยันหลังเพิ่มพนักงาน
 
+## สเต็ป 5: สิ่งที่มีแล้ว (3 ธ.ค. 2026 — เสร็จสิ้น: apply `0011` + Claude `Reviewer` รอบ 3 Pass + `EndUsersTest` 4/4 Pass)
+- Migration `supabase/migrations/0011_kds_stations.sql` + Rollback `docs/rollback/0011_kds_stations.down.sql` (**apply ขึ้น Supabase จริงแล้ว**, ทดสอบบน PGlite 499/499 ผ่าน):
+  - `categories.station` (`kitchen` | `bar` | `none`, ค่าเริ่มต้น `'kitchen'`)
+  - `stores.kds_config` (jsonb การตั้งค่าโหมด/เครื่องพิมพ์ของ `kitchen`, `bar`, `receipt`; RLS เดิม: ทุกคนในร้านอ่านได้, `owner` เท่านั้นที่แก้ได้)
+  - `print_jobs`: ขยาย `kind` รองรับ `'kitchen_ticket'`, `'bar_ticket'`, `'receipt'`, `'test'` + `status` รองรับ `'printing'` + คอลัมน์ `station`, `error`, `printed_at`, ดัชนีคิวรอพิมพ์ และ trigger `trg_print_jobs_guard` (บังคับ `kind = 'test'` เฉพาะ `owner`/`service_role`, บังคับงานใหม่เริ่มที่ `'pending'`, และให้เฉพาะ `service_role` อัปเดต `status`/`printed_at`/`error`)
+- Realtime Pull Trigger (`app/src/db/supabaseRemote.ts`, `syncEngine.ts`, `core.ts`, `App.tsx`): subscribe `postgres_changes` (`orders`, `order_lines`, `order_line_modifiers`, `print_jobs`) เฉพาะร้านที่เปิดใช้, debounce ~300ms กระตุ้น `engine.kick()`, fallback polling เมื่อหลุด/ออฟไลน์, unsubscribe เมื่อล็อก/ออก, และแสดงสถานะ `'live' | 'polling' | 'offline'`
+- จอครัว/บาร์ และตั้งค่าสถานี (`app/src/features/kds/` + `orderCommands.ts` + `PaymentScreen.tsx` + `App.tsx` + `dev/preview.ts`):
+  - `kds.ts`: จัดคิว FIFO (`sent`, `preparing`) แยก `ครัว`/`บาร์` ตัดหมวด `none`, บังคับกฎ Q10 ทั้งการแสดงผลและกันแก้บิลปิด, ตัวช่วย `เสร็จแล้ววันนี้` (30 นาที), ตัวช่วยตรวจใบสั่งพิมพ์ไม่สำเร็จ (`recentFailedKitchenPrintJobs`), ตัวสร้าง `print_jobs`, ตัวตรวจ IP วง LAN/`.local` + พอร์ต 9100 (`isAllowedPrinterHost`, `validatePrinterHostPort`) และ `enqueueTestPrintInDb` บันทึก `stores.kds_config` ใน batch เดียวกับใบทดสอบพิมพ์ (ส่วน `tables.ts` ตั้ง `print_jobs` เป็น `writeOp: 'insert'` เพื่อใช้ `ON CONFLICT DO NOTHING` เมื่อส่งซ้ำหลังออฟไลน์)
+  - `sendLinesToKitchenInDb` ใน `orderCommands.ts`: ส่งเข้าครัวพร้อมสร้าง `print_jobs` แยกสถานีใน batch เดียวกันเมื่อตั้งโหมด `'print'` หรือ `'both'`; `PaymentScreen.tsx` แยก `try/catch` การพิมพ์ใบเสร็จออกจาก `payBill` (แจ้งเตือนไทยเมื่อส่งพิมพ์ไม่สำเร็จโดยไม่หลอกว่าชำระเงินไม่สำเร็จ)
+  - `KdsPage.tsx`, `KdsDoneView.tsx`, `StationSettingsView.tsx`: แท็บสถานี, เสียงเตือน Web Audio API, แถบเตือนใบสั่งพิมพ์ไม่สำเร็จบน KDS, ปุ่มลัด `เริ่มทำ`/`เสร็จแล้ว`/`เสร็จทั้งบิล` พร้อมกล่องยืนยัน, สีตามเวลารอ (<10 / ≥10 / ≥15 นาที), หน้า `ตั้งค่าสถานี` เฉพาะ `owner` พร้อมบังคับพอร์ต `9100` + ตรวจ LAN/`.local` + ทดสอบพิมพ์ที่บันทึกที่อยู่เครื่องพิมพ์พร้อมกัน, preview fixture ครบทั้งครัว/บาร์
+- `print-bridge/` (Node.js + TypeScript — วิธี A: Raster Bitmap ESC/POS `GS v 0`):
+  - `src/escpos.ts`: เข้ารหัส `GS v 0` กว้าง 576px (80mm @ 203dpi), ตัดกระดาษ, เปิดลิ้นชักเงินสด, ส่ง TCP 9100 (resolve ทันทีหลัง `socket.write` flush, แนบ error listener กัน late socket crash, และตั้ง unref timer ทำลาย socket หลัง 2 วิกัน half-open leak)
+  - `src/raster.ts` + `src/qr.ts`: เรนเดอร์ใบสั่งครัว/บาร์ ใบเสร็จ 80mm (รองรับตรา `VOID`, ข้อความไทยล้วน `"ยอดสุทธิหลังยกเลิกบิล"`, PromptPay QR, ตัดอักขระควบคุมที่ผิดกฎ XML) และใบทดสอบพิมพ์เป็น SVG → PNG → bitmap 1-bit ด้วย `@resvg/resvg-js` + `pngjs`
+  - `src/bridge.ts` + `src/index.ts`: เชื่อม Supabase ด้วย env (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORE_ID`), SSRF guard (ไม่ใช้ `payload.printer_host`/`printer_port`, ยอมรับเฉพาะ IP วงร้าน/`.local` และพอร์ต `9100`), claim คิวแบบ atomic (`pending` → `printing`) + retry TCP 2 ครั้ง + แยก error DB ออกจาก TCP, คิวขนานแยกสถานี, ตัดใบสั่งเกินกำหนดจาก `synced_at ?? created_at` (`MAX_TICKET_AGE_MINUTES`, ค่าเริ่มต้น 15 นาที), กู้คืนงาน `'printing'` ค้างเกิน `STUCK_PRINTING_MINUTES` (ค่าเริ่มต้น 2 นาที) เป็น `'failed'` เพื่อแจ้งเตือนบน KDS, Realtime + polling 5 วินาที, รองรับ `DRY_RUN=1`, และแก้สคริปต์ `dev` เป็น `npm run build && node dist/index.js`
+
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
 - `supabaseRemote.ts` ส่วนที่คุยกับ Supabase จริง (unit test ใช้ remote จำลอง ทดสอบเฉพาะ `classifyError`)
@@ -82,7 +98,7 @@
 
 ## งานค้างของสเต็ป 2
 - ไอคอน PWA มีแค่ `icon.svg` iOS ต้องการ PNG 180x180 สำหรับ apple-touch-icon
-- ยังไม่ได้ต่อ Realtime เป็นตัวกระตุ้น pull (ทำพร้อม KDS ในสเต็ป 5)
+- ~~ยังไม่ได้ต่อ Realtime เป็นตัวกระตุ้น pull (ทำพร้อม KDS ในสเต็ป 5)~~ ต่อแล้วในสเต็ป 5 (เหลือทดสอบกับ Realtime จริงหลัง apply `0011`)
 - ยังไม่มีหน้าเปลี่ยน PIN ของตัวเอง, ปิดการใช้งานพนักงาน, นำผู้ใช้ออกจากเครื่อง (มีฟังก์ชัน `removeUserFromDevice` แล้ว ยังไม่มีปุ่ม)
 - ยังไม่ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน
 - outbox ไม่รวมการแก้ซ้ำแถวเดียวกัน (ส่งทุกครั้งตามลำดับ)
@@ -104,5 +120,5 @@
 - `total` บนบิล open ที่แก้พร้อมกัน: เจ้าของตัดสินแล้ว (ก8) ให้ `pay_bill` คำนวณใหม่จากรายการตอนชำระ (สเต็ป 4) ระหว่างนี้ค่าที่ถูกทับลง log
 - ~~cursor ค้าง (Reviewer r2 ข้อ B)~~ แก้แล้ว 1 ธ.ค. 2026: `pull.ts` ตรึง cursor เฉพาะรายการ `pending` (ยังข้ามไม่เขียนทับแถว `failed`) และ `discardFailedGroup` ("ยกเลิกรายการนี้") ถอย `sync_state` cursor ของตารางไปที่ `synced_at` ของแถว (หรือ `null` ถ้าไม่มี `synced_at`) พร้อม unit test
 - ~~Reviewer ข้อ 9 เดิม~~ แก้แล้ว 1 ธ.ค. 2026: `loadLookup`/`useLookup` อ่านเฉพาะคีย์ที่ใช้จาก `sync_conflicts` และ `failed` outbox แทนการอ่านทั้งตาราง, `StatusBar` `useTwoRows` ใส่ dependency array ตามค่าที่มีผลต่อความกว้าง, และ `SyncEngine`/`SyncIssuesPage`/`StatusBar` แสดงชื่อผู้ใช้เมื่อ pull ล้มเหลวด้วย `auth` (`pullUserId` + fallback ปลอดภัย) (insert op ไม่ stampLww แก้แล้ว 1 ธ.ค. 2026: `saveRows` stamp ทุก op บนตาราง lww)
-- สถานีครัว/บาร์ต่อหมวดหมู่ (สเต็ป 5)
+- ~~สถานีครัว/บาร์ต่อหมวดหมู่ (สเต็ป 5)~~ ทำแล้วใน `0011_kds_stations.sql` และ `features/kds/` (รออนุมัติ apply)
 - view/RPC รายงาน (สเต็ป 7)

@@ -104,7 +104,7 @@ export const SYNC_TABLES: SyncTable[] = [
   { name: 'voided_bills', pk: id, appendOnly: true, readOnly: true, refs: [ref('order_id', 'orders'), ref('device_id', 'devices')] },
   // 0007: one server command per outbox entry (op 'command'); kept on this tablet until sent
   { name: 'commands', pk: id, writeOp: 'command', pull: false, refs: [ref('order_id', 'orders')] },
-  { name: 'print_jobs', pk: id, refs: [ref('order_id', 'orders')] },
+  { name: 'print_jobs', pk: id, writeOp: 'insert', refs: [ref('order_id', 'orders')] },
   { name: 'audit_log', pk: id, appendOnly: true, refs: [polyRef] },
   // 0005: written by a server trigger; the owner can only mark rows reviewed (status, reviewed_*)
   { name: 'sync_conflicts', pk: id, writeOp: 'update' },

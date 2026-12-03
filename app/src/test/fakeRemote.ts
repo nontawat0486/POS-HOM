@@ -1,4 +1,4 @@
-import type { CommandResult, FetchResult, Remote, WriteResult } from '../db/remote'
+import type { CommandResult, FetchResult, RealtimeSubscription, Remote, WriteResult } from '../db/remote'
 import type { OutboxOp, Row } from '../db/schema'
 import { PosDB } from '../db/schema'
 import { rowKey, type SyncTable } from '../db/tables'
@@ -87,6 +87,27 @@ export class FakeRemote implements Remote {
       .filter((r) => since === null || Date.parse(r.synced_at as string) > Date.parse(since))
       .sort((a, b) => Date.parse(a.synced_at as string) - Date.parse(b.synced_at as string))
     return { ok: true, rows: all.slice(offset, offset + limit) }
+  }
+
+  realtimeSubs: {
+    storeId: string
+    onEvent: () => void
+    onStatus: (connected: boolean) => void
+    unsubscribed: boolean
+  }[] = []
+
+  subscribeChanges(
+    storeId: string,
+    onEvent: () => void,
+    onStatus: (connected: boolean) => void,
+  ): RealtimeSubscription {
+    const entry = { storeId, onEvent, onStatus, unsubscribed: false }
+    this.realtimeSubs.push(entry)
+    return {
+      unsubscribe() {
+        entry.unsubscribed = true
+      },
+    }
   }
 }
 

@@ -2,7 +2,7 @@
 // All DB writes go through core.ts (write / writeBatch / softDelete); never Supabase directly.
 import { softDelete, write, writeBatch } from '../../core'
 import type { BatchItem } from '../../db/repo'
-import type { PosDB, Row } from '../../db/schema'
+import type { CategoryStation, PosDB, Row } from '../../db/schema'
 import { formatBaht, toBaht, toSatang } from '../../lib/money'
 import { calcServingIngredients } from '../../lib/stock'
 import { uuidv7 } from '../../lib/uuid'
@@ -13,6 +13,7 @@ export interface Category {
   id: string
   store_id: string
   name: string
+  station?: CategoryStation
   sort_order: number
   active: boolean
   created_at: string
@@ -420,6 +421,7 @@ export async function createCategory(
     id: uuidv7(),
     store_id: storeId,
     name: name.trim(),
+    station: 'kitchen',
     sort_order: maxOrder + 1,
     active: true,
     created_at: now,

@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { classifyError } from './supabaseRemote'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { describe, expect, it, vi } from 'vitest'
+import { classifyError, createSupabaseRemote } from './supabaseRemote'
+import { defaultOp, tableByName } from './tables'
 
 describe('classifyError', () => {
   it('retries when the request never reached the server', () => {
@@ -22,5 +24,37 @@ describe('classifyError', () => {
     expect(rls).toEqual({ ok: false, kind: 'rejected', message: '42501: new row violates row-level security policy' })
     expect(classifyError({ code: '23503', message: 'foreign key violation' }, 409).kind).toBe('rejected')
     expect(classifyError({ code: 'P0001', message: 'bill A-261113-0001 is already paid' }, 400).kind).toBe('rejected')
+  })
+})
+
+describe('print_jobs insert / ignoreDuplicates push behavior', () => {
+  it('defaults print_jobs to insert and pushes with ignoreDuplicates: true (ON CONFLICT DO NOTHING)', async () => {
+    const t = tableByName('print_jobs')
+    expect(defaultOp(t)).toBe('insert')
+
+    const upsert = vi.fn(async () => ({ error: null, status: 201 }))
+    const mockClient = {
+      auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } }, error: null }) },
+      from: vi.fn(() => ({ upsert })),
+    } as unknown as SupabaseClient
+
+    const remote = createSupabaseRemote({
+      clientFor: () => mockClient,
+      pullUserId: () => 'u1',
+    })
+
+    const res = await remote.write('u1', t, defaultOp(t), {
+      id: 'pj-1',
+      store_id: 's1',
+      kind: 'kitchen_ticket',
+      status: 'pending',
+      payload: {},
+      synced_at: '2026-12-03T00:00:00Z',
+    })
+    expect(res).toEqual({ ok: true })
+    expect(upsert).toHaveBeenCalledWith(
+      expect.not.objectContaining({ synced_at: expect.anything() }),
+      { onConflict: 'id', ignoreDuplicates: true },
+    )
   })
 })

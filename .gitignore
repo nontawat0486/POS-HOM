@@ -1,7 +1,11 @@
 node_modules/
 dist/
 dev-dist/
+dry-run-output/
 .env
 .env.*
 !.env.example
+print-bridge/.env
+print-bridge/.env.*
+!print-bridge/.env.example
 *.log

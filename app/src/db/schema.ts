@@ -96,12 +96,70 @@ export interface Device {
   synced_at?: string
 }
 
+export type KdsStation = 'kitchen' | 'bar'
+export type CategoryStation = KdsStation | 'none'
+export type StationOutputMode = 'kds' | 'print' | 'both'
+
+export interface StationPrinterConfig {
+  mode: StationOutputMode
+  printer_host: string
+  printer_port: number
+}
+
+export interface ReceiptPrinterConfig {
+  enabled: boolean
+  printer_host: string
+  printer_port: number
+}
+
+export interface KdsConfig {
+  kitchen: StationPrinterConfig
+  bar: StationPrinterConfig
+  receipt: ReceiptPrinterConfig
+}
+
+export const DEFAULT_KDS_CONFIG: KdsConfig = {
+  kitchen: { mode: 'both', printer_host: '', printer_port: 9100 },
+  bar: { mode: 'both', printer_host: '', printer_port: 9100 },
+  receipt: { enabled: true, printer_host: '', printer_port: 9100 },
+}
+
+function validPort(raw: unknown): number {
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 9100
+}
+
+function normalizeStationPrinter(raw: unknown): StationPrinterConfig {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const mode: StationOutputMode = obj.mode === 'kds' || obj.mode === 'print' || obj.mode === 'both' ? obj.mode : 'both'
+  return {
+    mode,
+    printer_host: typeof obj.printer_host === 'string' ? obj.printer_host.trim() : '',
+    printer_port: validPort(obj.printer_port),
+  }
+}
+
+export function normalizeKdsConfig(raw: unknown): KdsConfig {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const receiptObj = obj.receipt && typeof obj.receipt === 'object' ? (obj.receipt as Record<string, unknown>) : {}
+  return {
+    kitchen: normalizeStationPrinter(obj.kitchen),
+    bar: normalizeStationPrinter(obj.bar),
+    receipt: {
+      enabled: typeof receiptObj.enabled === 'boolean' ? receiptObj.enabled : true,
+      printer_host: typeof receiptObj.printer_host === 'string' ? receiptObj.printer_host.trim() : '',
+      printer_port: validPort(receiptObj.printer_port),
+    },
+  }
+}
+
 export interface Store {
   id: string
   name: string
   promptpay_id: string | null
   promptpay_kind: 'phone' | 'national_id' | 'ewallet' | null
   vat_registered: boolean
+  kds_config?: KdsConfig
   created_at: string
   synced_at?: string
 }

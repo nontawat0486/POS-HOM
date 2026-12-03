@@ -1,8 +1,9 @@
 // Step 4 offline-first command builders & kitchen batch helper (BILL_LIFECYCLE 5.3-5.5, Q1-Q9).
 // Uses the same QueuedCommand + CommandUndo pattern as voidBill.ts; all money is integer satang.
 import { queueCommand, saveRows, type BatchItem, type WriteCtx } from '../db/repo'
-import type { CommandUndo, DeviceInfo, PosDB, Row } from '../db/schema'
+import type { CommandUndo, DeviceInfo, PosDB, Row, Store } from '../db/schema'
 import { rowRef } from '../db/tables'
+import { buildStationPrintJobsForSend } from '../features/kds/kds'
 import { toBaht, toSatang } from './money'
 import { expectedCashSatang, isPayment } from './payments'
 import { buildSaleMovementsForLine, buildSaleReturnMovements, type ModifierEffectLike, type RecipeLike, type StockMenuItemLike } from './stock'
@@ -634,12 +635,32 @@ export async function sendLinesToKitchenInDb(db: PosDB, ctx: WriteCtx, orderId: 
   if (newLines.length === 0) return 0
 
   const newLineIds = new Set(newLines.map((l) => String(l.id)))
-  const [lineMods, menuItems, recipes, modifierEffects, stockItems] = await Promise.all([
+  const [
+    lineMods,
+    menuItems,
+    recipes,
+    modifierEffects,
+    stockItems,
+    stores,
+    categories,
+    variants,
+    modifiers,
+    tables,
+    actorProfile,
+    actorLocal,
+  ] = await Promise.all([
     db.table('order_line_modifiers').filter((m) => newLineIds.has(String(m.order_line_id)) && !m.deleted_at).toArray() as Promise<Row[]>,
     db.table('menu_items').toArray() as Promise<(StockMenuItemLike & Row)[]>,
     db.table('recipes').toArray() as Promise<(RecipeLike & Row)[]>,
     db.table('modifier_effects').toArray() as Promise<(ModifierEffectLike & Row)[]>,
     db.table('stock_items').toArray() as Promise<Row[]>,
+    db.stores.toArray() as Promise<Store[]>,
+    db.table('categories').toArray() as Promise<Row[]>,
+    db.table('item_variants').toArray() as Promise<Row[]>,
+    db.table('modifiers').toArray() as Promise<Row[]>,
+    db.table('dining_tables').toArray() as Promise<Row[]>,
+    db.profiles.get(ctx.actorId),
+    db.local_users.get(ctx.actorId),
   ])
 
   const menuById = new Map(menuItems.map((m) => [String(m.id), m]))
@@ -650,6 +671,8 @@ export async function sendLinesToKitchenInDb(db: PosDB, ctx: WriteCtx, orderId: 
     }
   }
 
+  const nowIso = new Date().toISOString()
+  const nowDate = new Date(nowIso)
   const items = buildSendToKitchenBatch({
     order,
     newLines,
@@ -659,7 +682,26 @@ export async function sendLinesToKitchenInDb(db: PosDB, ctx: WriteCtx, orderId: 
     modifierEffects,
     stockCostById,
     actorId: ctx.actorId,
+    now: nowDate,
   })
+
+  const store = stores.find((s) => s.id === order.store_id) ?? stores[0] ?? null
+  const sentByName = actorProfile?.display_name ?? actorLocal?.display_name ?? null
+  const printJobs = buildStationPrintJobsForSend({
+    order,
+    sentLines: newLines,
+    lineModifiers: lineMods,
+    categories,
+    menuItems,
+    variants,
+    modifiers,
+    tables,
+    store,
+    sentByName,
+    nowIso,
+  })
+  for (const job of printJobs) items.push({ table: 'print_jobs', row: job })
+
   await saveRows(db, ctx, items)
   return newLines.length
 }

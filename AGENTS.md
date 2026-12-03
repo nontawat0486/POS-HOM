@@ -76,8 +76,8 @@ Antigravity ไม่รองรับพารามิเตอร์ `effort
 - **Claude `Reviewer` (CLI)**: ค่าเริ่มต้น `--model sonnet --effort medium` (ห้ามสลับเป็น `opus` หรือเพิ่ม effort เกิน `medium` โดยไม่ถามเจ้าของ)
 
 ### ลำดับงานมาตรฐาน
-- **งานโค้ด**: `RestaurantDev` → **Lead เรียก Claude `Reviewer` ผ่าน CLI** → (ไม่ผ่าน: กลับ `RestaurantDev`) → `EndUsersTest` ถ้าผู้ใช้เห็นผล → สรุปเจ้าของ
-- **งานหน้าจอ**: `UXDesigner` ออกแบบ → ✋ **เจ้าของอนุมัติดีไซน์** → `RestaurantDev` ทำ → **Lead เรียก Claude `Reviewer` ผ่าน CLI** + `UXDesigner` ตรวจหน้าจอ → `EndUsersTest` → สรุปเจ้าของ
+- **งานโค้ด**: `RestaurantDev` ทำ + รัน test → **Lead เรียก Claude `Reviewer` ผ่าน CLI** → ถ้าไม่ใช่ `Pass` ส่งกลับ `RestaurantDev` แก้แล้ว **วนส่ง Claude `Reviewer` ตรวจซ้ำ** จนได้ `Pass` (สูงสุด 3 รอบ เกินให้หยุดรายงานเจ้าของ) → ผ่าน `Pass` แล้วค่อยส่ง `EndUsersTest` (ถ้าผู้ใช้เห็นผล) → สรุปเจ้าของ
+- **งานหน้าจอ**: `UXDesigner` ออกแบบ → ✋ **เจ้าของอนุมัติดีไซน์** → `RestaurantDev` ทำ → **วน `RestaurantDev` ↔ Claude `Reviewer` จนได้ `Pass`** (สูงสุด 3 รอบ) → ผ่าน `Pass` แล้วค่อยส่ง `EndUsersTest` → สรุปเจ้าของ
 - **งานขั้นเดียว**: ส่งข้อความเดียวให้ subagent พร้อม เป้าหมาย, โฟลเดอร์, ข้อจำกัด, สิ่งที่ต้องส่งกลับ
 
 ### การวางแผนและส่งต่องาน
@@ -85,7 +85,7 @@ Antigravity ไม่รองรับพารามิเตอร์ `effort
 - หยุดรายงานเจ้าของเมื่อ:
   1. ถึงขั้น ✋ (อนุมัติดีไซน์, commit/push, migration จริง, ส่งข้อความหาคนจริง)
   2. `STATUS` เป็น `blocked` หรือ `failed`
-  3. งานตีกลับคู่เดิมเกิน 2 รอบ
+  3. วน `RestaurantDev` ↔ `Reviewer` เกิน 3 รอบแล้วยังไม่ `Pass`
   4. งานใหญ่กว่าแผนหรือต้องแตะโฟลเดอร์อื่น
   5. จบทั้งงาน: สรุปครั้งเดียว (ทำอะไร, ผลตรวจ, อะไรค้าง, ตำแหน่งไฟล์แผน)
 

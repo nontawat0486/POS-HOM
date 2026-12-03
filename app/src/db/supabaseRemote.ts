@@ -1,7 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { CommandResult, FetchResult, Remote, RemoteError, WriteResult } from './remote'
+import type { CommandResult, FetchResult, RealtimeSubscription, Remote, RemoteError, WriteResult } from './remote'
 import type { Row } from './schema'
 import type { SyncTable } from './tables'
+
+const REALTIME_TABLES = ['orders', 'order_lines', 'order_line_modifiers', 'print_jobs'] as const
+let rtSeq = 0
 
 interface ApiError {
   message?: string
@@ -117,6 +120,52 @@ export function createSupabaseRemote(opts: SupabaseRemoteOptions): Remote {
         return { ok: true, rows: (data ?? []) as unknown as Row[] }
       } catch (e) {
         return { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) }
+      }
+    },
+
+    subscribeChanges(storeId, onEvent, onStatus): RealtimeSubscription {
+      const userId = opts.pullUserId()
+      const client = userId ? opts.clientFor(userId) : null
+      if (!client || !storeId) {
+        onStatus(false)
+        return { unsubscribe: () => undefined }
+      }
+
+      let disposed = false
+      const channelName = `pos-store-${storeId}-${++rtSeq}`
+      let channel = client.channel(channelName)
+      const filter = `store_id=eq.${storeId}`
+      for (const table of REALTIME_TABLES) {
+        channel = channel.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table, filter },
+          () => {
+            if (!disposed) onEvent()
+          },
+        )
+      }
+
+      void client.auth
+        .getSession()
+        .then(({ data }) => {
+          if (disposed) return
+          if (data.session?.access_token) {
+            void client.realtime.setAuth(data.session.access_token)
+          }
+          channel.subscribe((status) => {
+            if (!disposed) onStatus(status === 'SUBSCRIBED')
+          })
+        })
+        .catch(() => {
+          if (!disposed) onStatus(false)
+        })
+
+      return {
+        unsubscribe() {
+          if (disposed) return
+          disposed = true
+          void client.removeChannel(channel)
+        },
       }
     },
   }

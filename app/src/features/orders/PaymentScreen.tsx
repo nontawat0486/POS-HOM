@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { payBill } from '../../core'
-import type { LocalUser } from '../../db/schema'
+import { db, payBill } from '../../core'
+import { normalizeKdsConfig, type LocalUser } from '../../db/schema'
 import { toSatang } from '../../lib/money'
 import { calcOrderTotalsSatang, type PaymentEntryInput } from '../../lib/orderCommands'
 import { calcCashChangeSatang, paymentProvider } from '../../lib/paymentProvider'
@@ -46,6 +46,7 @@ export function PaymentScreen({ user, snap, order, backLabel, onBack, onDoneToTa
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [printedNotice, setPrintedNotice] = useState<string | null>(null)
+  const [printWarning, setPrintWarning] = useState<string | null>(null)
   const [showVoidDialog, setShowVoidDialog] = useState(false)
 
   const cashierName =
@@ -107,10 +108,37 @@ export function PaymentScreen({ user, snap, order, backLabel, onBack, onDoneToTa
   async function submitPayments(entries: PaymentEntryInput[]) {
     setBusy(true)
     setError(null)
+    setPrintedNotice(null)
+    setPrintWarning(null)
     try {
       await payBill(order.id, entries)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'บันทึกการชำระเงินไม่สำเร็จ')
+      setBusy(false)
+      return
+    }
+    try {
+      if (normalizeKdsConfig(snap.store?.kds_config).receipt.enabled) {
+        const [freshOrder, freshPayments] = await Promise.all([
+          db.table('orders').get(order.id) as Promise<Order | undefined>,
+          db.table('payments').where('order_id').equals(order.id).toArray() as Promise<OrdersSnapshot['payments']>,
+        ])
+        if (freshOrder) {
+          await enqueueReceiptPrintJob({
+            store: snap.store,
+            order: freshOrder,
+            lines: snap.lines,
+            lineModifiers: snap.lineModifiers,
+            payments: freshPayments,
+            tablesById,
+            userNames: snap.userNames,
+            menu: snap.menu,
+          })
+          setPrintedNotice('ชำระเงินแล้ว และส่งคำสั่งพิมพ์ใบเสร็จอัตโนมัติแล้ว')
+        }
+      }
+    } catch {
+      setPrintWarning('รับชำระเงินเรียบร้อยแล้ว แต่ส่งพิมพ์ใบเสร็จไม่สำเร็จ')
     } finally {
       setBusy(false)
     }
@@ -163,6 +191,8 @@ export function PaymentScreen({ user, snap, order, backLabel, onBack, onDoneToTa
   async function handlePrintReceipt() {
     setBusy(true)
     setError(null)
+    setPrintedNotice(null)
+    setPrintWarning(null)
     try {
       const voidCopy = snap.voidedBills.find((v) => v.order_id === order.id)
       const pendingMeta = snap.pendingVoidMetaByOrder.get(order.id)
@@ -582,9 +612,16 @@ export function PaymentScreen({ user, snap, order, backLabel, onBack, onDoneToTa
           <ReceiptPreview snap={snap} order={order} cashierName={cashierName} draftPayments={draftPayments} />
 
           {printedNotice && (
-            <div className="notice" style={{ marginTop: 12 }}>
+            <div className="notice" role="status" style={{ marginTop: 12 }}>
               <Icon name="check" />
               <span>{printedNotice}</span>
+            </div>
+          )}
+
+          {printWarning && (
+            <div className="warnbox" role="alert" style={{ marginTop: 12 }}>
+              <Icon name="alert" />
+              <span>{printWarning}</span>
             </div>
           )}
 

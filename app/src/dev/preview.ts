@@ -5,7 +5,7 @@
 // users have no Supabase session, so nothing reaches the server; the status bar shows
 // "ต้องเข้าสู่ระบบใหม่" for them, which is expected here.
 import Dexie from 'dexie'
-import type { PosDB, Row, SyncConflict } from '../db/schema'
+import { DEFAULT_KDS_CONFIG, type PosDB, type Row, type SyncConflict } from '../db/schema'
 import { formatBillNo } from '../lib/billNo'
 import { hashPin } from '../lib/pinHash'
 
@@ -33,7 +33,15 @@ export async function seedPreview(db: PosDB): Promise<void> {
   const now = min(0)
 
   await db.transaction('rw', db.tables, async () => {
-    await db.stores.put({ id: S, name: 'หอมพริบพรี', promptpay_id: '0812345678', promptpay_kind: 'phone', vat_registered: false, created_at: now })
+    await db.stores.put({
+      id: S,
+      name: 'หอมพริบพรี',
+      promptpay_id: '0812345678',
+      promptpay_kind: 'phone',
+      vat_registered: false,
+      kds_config: DEFAULT_KDS_CONFIG,
+      created_at: now,
+    })
     const people: {
       id: string
       displayName: string
@@ -82,9 +90,9 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-t6', store_id: S, name: 'T6', sort_order: 6, active: true, created_at: now, updated_at: now, deleted_at: null },
     ])
     await db.table('categories').bulkPut([
-      { id: 'preview-cat1', store_id: S, name: 'กาแฟ', sort_order: 1, active: true, created_at: now, updated_at: now, deleted_at: null },
-      { id: 'preview-cat2', store_id: S, name: 'อาหารจานเดียว', sort_order: 2, active: true, created_at: now, updated_at: now, deleted_at: null },
-      { id: 'preview-cat3', store_id: S, name: 'เบเกอรี่', sort_order: 3, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-cat1', store_id: S, name: 'กาแฟ', station: 'bar', sort_order: 1, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-cat2', store_id: S, name: 'อาหารจานเดียว', station: 'kitchen', sort_order: 2, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-cat3', store_id: S, name: 'เบเกอรี่', station: 'bar', sort_order: 3, active: true, created_at: now, updated_at: now, deleted_at: null },
     ])
     await db.table('stock_items').bulkPut([
       { id: 'preview-s1', store_id: S, name: 'เมล็ดกาแฟ', unit: 'g', barcode: null, reorder_point: 500, avg_cost: 0.8, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
@@ -186,6 +194,11 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-o7', store_id: S, device_id: D.a, bill_no: bNo(3), channel: 'preorder', customer_name: 'คุณมานะ', pickup_at: min(-90), status: 'open', discount_total: 0, total: 170, shift_id: 'preview-shift1', opened_by: U.cashier, opened_at: min(20), updated_at: min(20), synced_at: min(20) },
       { id: 'preview-o8', store_id: S, device_id: D.a, bill_no: bNo(4), channel: 'dine_in', table_id: 'preview-t3', status: 'paid', discount_total: 0, total: 150, shift_id: 'preview-shift1', opened_by: U.cashier, opened_at: min(90), closed_at: min(75), updated_at: min(75), synced_at: min(75) },
       { id: 'preview-o9', store_id: S, device_id: D.a, bill_no: bNo(5), channel: 'takeaway', customer_name: 'คุณวิชัย', status: 'paid', discount_total: 0, total: 120, shift_id: 'preview-shift1', opened_by: U.cashier, opened_at: min(60), closed_at: min(45), updated_at: min(45), synced_at: min(45) },
+      // Step 5 sample KDS bills across kitchen & bar (16m, 11m, 3m) + recent done
+      { id: 'preview-o10', store_id: S, device_id: D.a, bill_no: bNo(6), channel: 'dine_in', table_id: 'preview-t3', status: 'open', discount_total: 0, total: 190, shift_id: 'preview-shift1', opened_by: U.server, opened_at: min(17), updated_at: min(16), synced_at: min(16) },
+      { id: 'preview-o11', store_id: S, device_id: D.a, bill_no: bNo(7), channel: 'takeaway', customer_name: 'คุณพลอย', status: 'open', discount_total: 0, total: 185, shift_id: 'preview-shift1', opened_by: U.server, opened_at: min(12), updated_at: min(11), synced_at: min(11) },
+      { id: 'preview-o12', store_id: S, device_id: D.b, bill_no: formatBillNo('B', 1), channel: 'dine_in', table_id: 'preview-t4', status: 'open', discount_total: 0, total: 60, shift_id: 'preview-shift1', opened_by: U.server, opened_at: min(4), updated_at: min(3), synced_at: min(3) },
+      { id: 'preview-o13', store_id: S, device_id: D.a, bill_no: bNo(8), channel: 'dine_in', table_id: 'preview-t6', status: 'paid', discount_total: 0, total: 185, shift_id: 'preview-shift1', opened_by: U.cashier, opened_at: min(18), closed_at: min(6), updated_at: min(6), synced_at: min(6) },
     ]
     await db.table('orders').bulkPut(orders)
     await db.table('order_lines').bulkPut([
@@ -207,14 +220,24 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-l13', store_id: S, order_id: 'preview-o8', menu_item_id: 'preview-m4', qty: 1, unit_price: 85, status: 'served', sent_at: min(88), created_at: min(90), updated_at: min(76), synced_at: min(76) },
       { id: 'preview-l14', store_id: S, order_id: 'preview-o9', menu_item_id: 'preview-m2', variant_id: 'preview-v2', qty: 1, unit_price: 65, sweetness: 'หวานน้อย', status: 'served', sent_at: min(58), created_at: min(60), updated_at: min(46), synced_at: min(46) },
       { id: 'preview-l15', store_id: S, order_id: 'preview-o9', menu_item_id: 'preview-m2', variant_id: 'preview-v1', qty: 1, unit_price: 55, sweetness: 'หวานปกติ', status: 'served', sent_at: min(58), created_at: min(60), updated_at: min(46), synced_at: min(46) },
+      // Step 5 KDS active lines (16m kitchen urgent, 11m bar warn, 3m kitchen normal) + recent done (<30m)
+      { id: 'preview-l16', store_id: S, order_id: 'preview-o10', menu_item_id: 'preview-m1', qty: 2, unit_price: 65, spice: 'เผ็ดน้อย', note: 'ไข่ดาว', status: 'preparing', sent_at: min(16), created_at: min(17), updated_at: min(13), synced_at: min(13) },
+      { id: 'preview-l17', store_id: S, order_id: 'preview-o10', menu_item_id: 'preview-m5', qty: 1, unit_price: 60, note: 'ไม่ใส่ถั่วฝักยาว', status: 'sent', sent_at: min(16), created_at: min(17), updated_at: min(16), synced_at: min(16) },
+      { id: 'preview-l18', store_id: S, order_id: 'preview-o11', menu_item_id: 'preview-m2', variant_id: 'preview-v2', qty: 1, unit_price: 75, sweetness: 'หวานน้อย', status: 'preparing', sent_at: min(11), created_at: min(12), updated_at: min(9), synced_at: min(9) },
+      { id: 'preview-l19', store_id: S, order_id: 'preview-o11', menu_item_id: 'preview-m3', variant_id: 'preview-v4', qty: 2, unit_price: 55, sweetness: 'ไม่หวาน', status: 'sent', sent_at: min(11), created_at: min(12), updated_at: min(11), synced_at: min(11) },
+      { id: 'preview-l20', store_id: S, order_id: 'preview-o12', menu_item_id: 'preview-m5', qty: 1, unit_price: 60, spice: 'เผ็ดกลาง', status: 'sent', sent_at: min(3), created_at: min(4), updated_at: min(3), synced_at: min(3) },
+      { id: 'preview-l21', store_id: S, order_id: 'preview-o13', menu_item_id: 'preview-m1', qty: 2, unit_price: 65, status: 'served', sent_at: min(15), created_at: min(18), updated_at: min(7), synced_at: min(7) },
+      { id: 'preview-l22', store_id: S, order_id: 'preview-o13', menu_item_id: 'preview-m2', variant_id: 'preview-v1', qty: 1, unit_price: 55, sweetness: 'หวานน้อย', status: 'served', sent_at: min(14), created_at: min(18), updated_at: min(8), synced_at: min(8) },
     ])
     await db.table('order_line_modifiers').bulkPut([
       { id: 'preview-olm1', store_id: S, order_line_id: 'preview-l5', modifier_id: 'preview-mod1', price_delta: 10, created_at: min(10), updated_at: min(10), deleted_at: null },
       { id: 'preview-olm2', store_id: S, order_line_id: 'preview-l5', modifier_id: 'preview-mod4', price_delta: 0, created_at: min(10), updated_at: min(10), deleted_at: null },
+      { id: 'preview-olm3', store_id: S, order_line_id: 'preview-l18', modifier_id: 'preview-mod1', price_delta: 10, created_at: min(12), updated_at: min(12), deleted_at: null },
     ])
     await db.table('payments').bulkPut([
       { id: 'preview-pay-o8', store_id: S, order_id: 'preview-o8', method: 'cash', amount: 150, tendered: 200, kind: 'payment', confirmed_by: U.cashier, created_at: min(75), synced_at: min(75) },
       { id: 'preview-pay-o9', store_id: S, order_id: 'preview-o9', method: 'promptpay', amount: 120, promptpay_ref: 'PP1204', kind: 'payment', confirmed_by: U.cashier, created_at: min(45), synced_at: min(45) },
+      { id: 'preview-pay-o13', store_id: S, order_id: 'preview-o13', method: 'cash', amount: 185, tendered: 200, kind: 'payment', confirmed_by: U.cashier, created_at: min(6), synced_at: min(6) },
     ])
 
     const c = (over: Partial<SyncConflict> & Pick<SyncConflict, 'id' | 'row_id' | 'order_id' | 'column_name'>): SyncConflict => ({

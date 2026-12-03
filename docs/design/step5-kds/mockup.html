@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POS-HOM Step 5 Mockup — หอมพริบพรี (จอครัว/บาร์ และตั้งค่าสถานีและเครื่องพิมพ์)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Noto+Sans+Thai+Looped:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Exact brand tokens from app/src/styles.css ("หอมพริบพรี") */
+    :root {
+      --c-primary: #1e7a8c;
+      --c-primary-dark: #145866;
+      --c-primary-tint: #e1f3f2;
+      --c-teal: #29b4ad;
+      --c-gold: #d4b13f;
+      --c-gold-tint: #fbf3d7;
+      --c-bg: #f3f7f6;
+      --c-surface: #ffffff;
+      --c-ink: #15282c;
+      --c-muted: #4a5f63;
+      --c-line: #d3e0df;
+      --c-line-strong: #738a8d;
+      --c-disabled-bg: #e6eceb;
+      --c-success: #1d7a46;
+      --c-success-bg: #e2f3e8;
+      --c-warning: #8f4700;
+      --c-warning-header: #a85200;
+      --c-warning-bg: #ffeacc;
+      --c-danger: #b42318;
+      --c-danger-bg: #fde4e1;
+
+      --font-head: 'Mitr', 'Noto Sans Thai Looped', 'Leelawadee UI', system-ui, sans-serif;
+      --font-body: 'Noto Sans Thai Looped', 'Noto Sans Thai', 'Leelawadee UI', system-ui, sans-serif;
+      --fs-body: 18px;
+      --fs-btn: 20px;
+      --fs-lg: 22px;
+      --fs-val: 26px;
+      --fs-h2: 26px;
+      --fs-h1: 30px;
+
+      --sp-2: 8px;
+      --sp-3: 12px;
+      --sp-4: 16px;
+      --sp-5: 24px;
+      --r-sm: 10px;
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-dialog: 24px;
+      --r-pill: 999px;
+      --shadow-1: 0 1px 2px rgba(21, 40, 44, 0.06), 0 4px 12px rgba(21, 40, 44, 0.06);
+      --shadow-2: 0 16px 40px rgba(21, 40, 44, 0.22);
+      --shadow-btn: 0 3px 0 var(--c-primary-dark);
+      --shadow-btn-success: 0 3px 0 #12522e;
+      --shadow-btn-danger: 0 3px 0 #7d1810;
+      --tap: 56px;
+      --tap-main: 64px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-body);
+      font-size: var(--fs-body);
+      line-height: 1.45;
+      color: var(--c-ink);
+      background: var(--c-bg);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    h1, h2, h3 { font-family: var(--font-head); font-weight: 500; margin: 0; }
+    h1 { font-size: var(--fs-h1); line-height: 1.25; }
+    h2 { font-size: var(--fs-h2); line-height: 1.3; }
+    p { margin: 0; }
+
+    .i {
+      width: 24px; height: 24px; flex: none;
+      stroke: currentColor; fill: none;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+
+    /* Demo switcher strip (hidden when ?clean=1) */
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--c-ink);
+      color: #fff;
+      font-size: 15px;
+      flex-wrap: wrap;
+    }
+    body.clean-mode .demo-bar { display: none; }
+    .demo-bar .demo-label {
+      font-family: var(--font-head);
+      color: var(--c-gold);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .demo-btn {
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: inherit;
+      font-size: 15px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .demo-btn.on {
+      background: var(--c-primary);
+      border-color: var(--c-teal);
+      font-weight: 700;
+    }
+    .demo-sep { flex: 1; }
+    .demo-toggle {
+      border: 1px solid rgba(255,255,255,0.32);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .demo-toggle.warn { background: var(--c-warning); border-color: #ffb86c; }
+
+    /* Shell */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 44px);
+    }
+    body.clean-mode .shell { height: 100vh; }
+
+    /* StatusBar (exact app/src/styles.css) */
+    .sbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--c-surface);
+      border-bottom: 4px solid var(--c-gold);
+      box-shadow: 0 2px 6px rgba(21, 40, 44, 0.06);
+      flex: none;
+    }
+    .brand-mark { display: flex; align-items: center; gap: 8px; flex: none; }
+    .brand-emblem {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      background: var(--c-primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--c-gold);
+    }
+    .brand-name {
+      font-family: var(--font-head);
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--c-primary-dark);
+      line-height: 1.1;
+    }
+    .brand-sub { font-size: 13px; color: var(--c-muted); line-height: 1; }
+    .sb-spacer { flex: 1; }
+    .sb-chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 40px; padding: 0 14px;
+      border-radius: var(--r-pill);
+      background: var(--c-bg); border: 1px solid var(--c-line);
+      font-weight: 600; font-size: 17px; white-space: nowrap; color: var(--c-ink);
+    }
+    .chip-ok { background: var(--c-success-bg); color: var(--c-success); border-color: transparent; }
+    .chip-warn { background: var(--c-warning-bg); color: var(--c-warning); border-color: transparent; }
+    .live-dot {
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--c-success);
+      flex: none;
+    }
+    .chip-warn .live-dot { background: var(--c-warning); }
+    .sb-user { display: flex; align-items: center; gap: 10px; flex: none; }
+    .sb-who { display: flex; flex-direction: column; text-align: right; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+    .sb-who small { font-weight: 600; font-size: 15px; color: var(--c-primary-dark); }
+    .avatar-sm {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--c-primary-tint); color: var(--c-primary-dark);
+      display: grid; place-items: center;
+      font-family: var(--font-head); font-size: 20px; font-weight: 500;
+    }
+
+    /* Buttons (>= 56px, primary >= 64px) */
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid var(--c-primary-dark);
+      outline-offset: 2px;
+    }
+    .btn {
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: var(--fs-btn);
+      min-height: var(--tap);
+      min-width: var(--tap);
+      padding: 0 18px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      color: var(--c-primary-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: translateY(2px); }
+    .btn-primary {
+      min-height: var(--tap-main);
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+    .btn-success {
+      min-height: var(--tap-main);
+      background: var(--c-success);
+      border-color: var(--c-success);
+      color: #fff;
+      box-shadow: var(--shadow-btn-success);
+    }
+    .btn-line-start {
+      min-height: var(--tap);
+      min-width: 126px;
+      padding: 0 16px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-primary);
+      background: #fff;
+      color: var(--c-primary-dark);
+      font-weight: 700;
+      font-size: 19px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn-line-start:active { background: var(--c-primary-tint); transform: translateY(2px); }
+    .btn-line-done {
+      min-height: var(--tap);
+      min-width: 126px;
+      padding: 0 16px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-success);
+      background: var(--c-success);
+      color: #fff;
+      box-shadow: var(--shadow-btn-success);
+      font-weight: 700;
+      font-size: 19px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn-line-done:active { transform: translateY(2px); }
+    .btn-sound-on {
+      border-color: var(--c-primary);
+      background: var(--c-primary-tint);
+      color: var(--c-primary-dark);
+    }
+    .btn-sound-off {
+      border-color: var(--c-line-strong);
+      background: var(--c-disabled-bg);
+      color: var(--c-muted);
+    }
+    .btn-soft {
+      border-color: var(--c-line-strong);
+      background: var(--c-bg);
+      color: var(--c-ink);
+    }
+
+    /* Badges (>= 18px) */
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 12px;
+      border-radius: var(--r-pill);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--c-success-bg); color: var(--c-success); }
+    .badge-warn { background: var(--c-warning-bg); color: var(--c-warning); }
+    .badge-danger { background: var(--c-danger-bg); color: var(--c-danger); }
+    .badge-teal { background: var(--c-primary-tint); color: var(--c-primary-dark); }
+    .badge-gold { background: var(--c-gold-tint); color: var(--c-ink); border: 1px solid #dfc46a; }
+    .badge-neutral { background: var(--c-disabled-bg); color: var(--c-ink); }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 12px; flex-wrap: wrap; }
+    .tab {
+      min-height: var(--tap);
+      padding: 0 18px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-weight: 700;
+      font-size: var(--fs-btn);
+      color: var(--c-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .tab.on {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+
+    /* Content */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px 24px;
+    }
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* Banners */
+    .offline-banner {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      background: var(--c-warning-bg);
+      color: var(--c-warning);
+      border: 2px solid #e09a43;
+      border-radius: var(--r-md);
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    body.is-offline .offline-banner { display: flex; }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* ================= SCREEN 1: KDS ================= */
+    .tickets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .tickets-grid { grid-template-columns: 1fr; }
+    }
+
+    .ticket-card {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .ticket-card.level-urgent { border-color: var(--c-danger); }
+    .ticket-card.level-warn { border-color: var(--c-warning-header); }
+    .ticket-card.level-normal { border-color: var(--c-primary); }
+
+    .ticket-head {
+      padding: 12px 16px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .level-urgent .ticket-head { background: var(--c-danger); }
+    .level-warn .ticket-head { background: var(--c-warning-header); }
+    .level-normal .ticket-head { background: var(--c-primary); }
+
+    .ticket-title-wrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ticket-title {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      line-height: 1.2;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ticket-sub {
+      font-size: 16px;
+      opacity: 0.95;
+      font-weight: 600;
+    }
+    .ticket-wait {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.2);
+      border: 1.5px solid rgba(255,255,255,0.55);
+      border-radius: var(--r-pill);
+      padding: 4px 12px;
+      font-size: 18px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .ticket-lines {
+      display: flex;
+      flex-direction: column;
+    }
+    .ticket-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--c-line);
+    }
+    .ticket-line:last-child { border-bottom: 0; }
+    .ticket-line.is-preparing { background: #fffaf2; }
+
+    .line-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .line-qty {
+      font-family: var(--font-head);
+      font-size: 26px;
+      font-weight: 600;
+      color: var(--c-primary-dark);
+      background: var(--c-primary-tint);
+      border-radius: 12px;
+      min-width: 54px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      line-height: 1;
+    }
+    .level-urgent .line-qty {
+      background: var(--c-danger-bg);
+      color: var(--c-danger);
+    }
+    .line-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .line-name {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--c-ink);
+    }
+    .line-variant {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--c-muted);
+      margin-left: 4px;
+    }
+    .mod-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .mod-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 10px;
+      background: var(--c-gold-tint);
+      border: 1.5px solid #dfc46a;
+      color: var(--c-ink);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .line-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex: none;
+    }
+
+    .ticket-foot {
+      padding: 12px 16px 14px;
+      background: #f8fbfb;
+      border-top: 1px solid var(--c-line);
+    }
+    .btn-complete-all {
+      width: 100%;
+      min-height: var(--tap-main);
+    }
+
+    /* Empty state */
+    .empty-state {
+      display: none;
+      background: var(--c-surface);
+      border: 2px dashed var(--c-line-strong);
+      border-radius: var(--r-lg);
+      padding: 48px 24px;
+      text-align: center;
+      max-width: 620px;
+      margin: 24px auto;
+    }
+    .empty-state.show { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .empty-ico {
+      width: 72px; height: 72px; border-radius: 50%;
+      background: var(--c-success-bg); color: var(--c-success);
+      display: grid; place-items: center;
+    }
+
+    /* ================= SCREEN 2: DONE ================= */
+    .page-wrap { max-width: 980px; margin: 0 auto; }
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .page-head-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .done-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .done-card {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .done-left { display: flex; align-items: flex-start; gap: 16px; flex: 1; min-width: 280px; }
+    .done-time {
+      background: var(--c-success-bg);
+      color: var(--c-success);
+      border-radius: var(--r-md);
+      padding: 10px 14px;
+      text-align: center;
+      min-width: 112px;
+      flex: none;
+    }
+    .done-time strong { display: block; font-size: 20px; font-weight: 700; }
+    .done-time span { display: block; font-size: 16px; font-weight: 600; color: var(--c-ink); }
+    .done-info { display: flex; flex-direction: column; gap: 6px; }
+    .done-title {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .done-items { font-size: 19px; color: var(--c-ink); font-weight: 600; line-height: 1.45; }
+    .done-items span { color: var(--c-muted); font-weight: 400; }
+
+    /* ================= SCREEN 3: SETTINGS ================= */
+    .settings-section {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .sec-title {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--c-primary-dark);
+    }
+    .sec-sub { font-size: 18px; color: var(--c-muted); margin-bottom: 14px; }
+
+    .cat-assign-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 780px) {
+      .cat-assign-grid { grid-template-columns: 1fr; }
+    }
+    .cat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--r-md);
+      background: var(--c-bg);
+      border: 1.5px solid var(--c-line);
+    }
+    .cat-name { font-size: 20px; font-weight: 700; color: var(--c-ink); }
+    .seg-group { display: flex; gap: 8px; }
+    .seg-btn {
+      min-height: var(--tap);
+      min-width: 96px;
+      padding: 0 14px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .seg-btn.on {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+
+    .station-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .station-grid { grid-template-columns: 1fr; }
+    }
+    .station-card {
+      background: var(--c-bg);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .station-card.is-disconnected { border-color: var(--c-danger); background: #fff9f8; }
+    .station-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .station-name {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--c-ink);
+    }
+    .mode-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .mode-opt {
+      min-height: var(--tap);
+      padding: 8px 14px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-ink);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+    .mode-opt.on {
+      border-color: var(--c-primary);
+      background: var(--c-primary-tint);
+      color: var(--c-primary-dark);
+    }
+    .radio-dot {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid var(--c-line-strong);
+      flex: none;
+      display: grid; place-items: center;
+    }
+    .mode-opt.on .radio-dot { border-color: var(--c-primary); }
+    .mode-opt.on .radio-dot::after {
+      content: ''; width: 12px; height: 12px; border-radius: 50%;
+      background: var(--c-primary);
+    }
+
+    .printer-row {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+      flex-wrap: wrap;
+    }
+    .input-box {
+      flex: 1;
+      min-width: 170px;
+      min-height: var(--tap);
+      border: 2px solid var(--c-line-strong);
+      border-radius: var(--r-md);
+      background: #fff;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+    }
+    .input-box input {
+      width: 100%;
+      min-height: 52px;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--c-ink);
+      outline: none;
+    }
+    .field-label {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-ink);
+      margin-bottom: 4px;
+      display: block;
+    }
+    .printer-warn {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: var(--c-danger-bg);
+      color: var(--c-danger);
+      border: 1.5px solid #e69d96;
+      border-radius: var(--r-sm);
+      padding: 10px 12px;
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .receipt-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Role gating */
+    body.role-staff .owner-only { display: none !important; }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(21, 40, 44, 0.55);
+      place-items: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      background: var(--c-surface);
+      border-radius: var(--r-dialog);
+      box-shadow: var(--shadow-2);
+      width: min(100%, 480px);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: var(--c-ink);
+      color: #fff;
+      padding: 14px 22px;
+      border-radius: var(--r-pill);
+      font-size: 19px;
+      font-weight: 700;
+      box-shadow: var(--shadow-2);
+      transition: transform 0.2s ease;
+      z-index: 200;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <!-- Preview Switcher (hidden automatically when ?clean=1) -->
+  <div class="demo-bar" role="region" aria-label="สลับหน้าจอตัวอย่าง">
+    <span class="demo-label">หอมพริบพรี · Step 5:</span>
+    <button class="demo-btn on" data-screen="kds" onclick="goScreen('kds')">1. จอครัว / บาร์</button>
+    <button class="demo-btn" data-screen="done" onclick="goScreen('done')">2. รายการที่ทำเสร็จแล้ว</button>
+    <button class="demo-btn" data-screen="settings" onclick="goScreen('settings')">3. ตั้งค่าสถานีและเครื่องพิมพ์</button>
+    <span class="demo-sep"></span>
+    <button class="demo-toggle" id="btnToggleOffline" onclick="toggleOffline()">เน็ต: ปกติ</button>
+    <button class="demo-toggle" id="btnToggleEmpty" onclick="toggleEmpty()">คิว: มี 4 บิล</button>
+    <button class="demo-toggle" id="btnToggleRole" onclick="toggleRole()">บทบาท: เจ้าของร้าน</button>
+  </div>
+
+  <div class="shell">
+    <!-- StatusBar (consistent with Step 4 & app/src/styles.css) -->
+    <header class="sbar">
+      <div class="brand-mark">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 3c4 2 6 5 6 9a6 6 0 1 1-12 0c0-4 2-7 6-9Z"/><path d="M12 9v9"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">หอมพริบพรี</div>
+          <div class="brand-sub">จอครัวและบาร์</div>
+        </div>
+      </div>
+
+      <div class="sb-spacer"></div>
+
+      <div class="sb-chips">
+        <span class="chip">
+          <svg class="i" style="width:20px;height:20px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/></svg>
+          เครื่อง B · ครัว
+        </span>
+        <span class="chip chip-ok" id="liveChip">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveChipText">อัปเดตอัตโนมัติ</span>
+        </span>
+      </div>
+
+      <div class="sb-user">
+        <div class="sb-who">
+          <span id="userName">พี่นิด</span>
+          <small id="userRoleLabel">เจ้าของร้าน</small>
+        </div>
+        <div class="avatar-sm" aria-hidden="true">น</div>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Non-intrusive offline banner -->
+      <div class="offline-banner" role="status">
+        <svg class="i" viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <span>เครื่องไม่มีอินเทอร์เน็ต — แสดงรายการล่าสุดในเครื่อง และยังกดอัปเดตงานได้ตามปกติ ระบบจะส่งข้อมูลให้เองเมื่อเน็ตกลับมา</span>
+      </div>
+
+      <!-- ==================== SCREEN 1: KDS ==================== -->
+      <section class="screen active" id="screen-kds" aria-label="จอครัวและบาร์">
+        <div class="toolbar">
+          <div class="tabs" role="tablist" aria-label="เลือกสถานี">
+            <button class="tab on" id="tab-all" onclick="filterStation('all')">ทั้งหมด (<span id="cnt-all">4</span>)</button>
+            <button class="tab" id="tab-kitchen" onclick="filterStation('kitchen')">
+              <svg class="i" viewBox="0 0 24 24"><path d="M3 11h18"/><path d="M5 11v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/></svg>
+              ครัว (<span id="cnt-kitchen">2</span>)
+            </button>
+            <button class="tab" id="tab-bar" onclick="filterStation('bar')">
+              <svg class="i" viewBox="0 0 24 24"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v3"/><path d="M10 2v3"/><path d="M14 2v3"/></svg>
+              บาร์ (<span id="cnt-bar">2</span>)
+            </button>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="btn btn-sound-on" id="soundBtn" onclick="toggleSound()">
+              <svg class="i" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <span id="soundLabel">เสียงเตือน: เปิด</span>
+            </button>
+            <button class="btn" onclick="goScreen('done')">
+              <svg class="i" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              เสร็จแล้ววันนี้ (<span id="cnt-done">5</span>)
+            </button>
+            <button class="btn owner-only" onclick="goScreen('settings')">
+              <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+              ตั้งค่าสถานี
+            </button>
+          </div>
+        </div>
+
+        <div class="tickets-grid" id="ticketsGrid"></div>
+
+        <div class="empty-state" id="emptyState">
+          <div class="empty-ico">
+            <svg class="i" style="width:36px;height:36px" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <h2>ไม่มีรายการรอทำในขณะนี้</h2>
+          <p style="font-size:20px;color:var(--c-muted)">เมื่อหน้าร้านส่งออเดอร์เข้ามา รายการจะแสดงที่นี่อัตโนมัติ</p>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 2: DONE ==================== -->
+      <section class="screen" id="screen-done" aria-label="รายการที่ทำเสร็จแล้ว">
+        <div class="page-wrap">
+          <div class="page-head">
+            <div class="page-head-left">
+              <button class="btn btn-primary" onclick="goScreen('kds')">
+                <svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+                กลับหน้าคิวรอทำ
+              </button>
+              <div>
+                <h1>รายการที่ทำเสร็จแล้ว</h1>
+                <p style="color:var(--c-muted);font-size:18px">แสดงรายการที่ทำเสร็จในช่วง 30 นาทีที่ผ่านมา (ดูย้อนหลังเท่านั้น)</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="tabs" style="margin-bottom:16px" role="tablist" aria-label="กรองสถานีที่ทำเสร็จแล้ว">
+            <button class="tab on" id="done-tab-all" onclick="filterDone('all')">ทั้งหมด (<span id="done-cnt-all">5</span>)</button>
+            <button class="tab" id="done-tab-kitchen" onclick="filterDone('kitchen')">ครัว (<span id="done-cnt-kitchen">3</span>)</button>
+            <button class="tab" id="done-tab-bar" onclick="filterDone('bar')">บาร์ (<span id="done-cnt-bar">2</span>)</button>
+          </div>
+
+          <div class="done-list" id="doneList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== SCREEN 3: SETTINGS ==================== -->
+      <section class="screen" id="screen-settings" aria-label="ตั้งค่าสถานีและเครื่องพิมพ์">
+        <div class="page-wrap">
+          <div class="page-head">
+            <div class="page-head-left">
+              <button class="btn" onclick="goScreen('kds')">
+                <svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+                กลับหน้าคิวรอทำ
+              </button>
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <h1>ตั้งค่าสถานีและเครื่องพิมพ์</h1>
+                  <span class="badge badge-gold">เฉพาะเจ้าของร้าน</span>
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-primary" onclick="saveSettings()">
+              <svg class="i" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              บันทึกการตั้งค่า
+            </button>
+          </div>
+
+          <!-- Section A: Category to station -->
+          <div class="settings-section">
+            <div class="sec-head">
+              <h2 class="sec-title">
+                <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                1. จัดหมวดหมู่เมนูเข้าสถานี
+              </h2>
+            </div>
+            <p class="sec-sub">เลือกว่าเมนูแต่ละหมวดจะส่งใบสั่งไปที่สถานีใด</p>
+            <div class="cat-assign-grid" id="catAssignGrid"></div>
+          </div>
+
+          <!-- Section B: Station output mode & order printers -->
+          <div class="settings-section">
+            <div class="sec-head">
+              <h2 class="sec-title">
+                <svg class="i" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                2. วิธีรับใบสั่งและเครื่องพิมพ์ใบสั่งของแต่ละสถานี
+              </h2>
+            </div>
+
+            <div class="station-grid">
+              <!-- Kitchen Station -->
+              <div class="station-card" id="stationCard-kitchen">
+                <div class="station-head">
+                  <span class="station-name">สถานี: ครัว</span>
+                  <span class="badge badge-ok" id="status-kitchen">
+                    <svg class="i" style="width:18px;height:18px" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    พร้อมใช้งาน
+                  </span>
+                </div>
+                <div class="mode-list" data-station="kitchen">
+                  <button class="mode-opt" onclick="setStationMode('kitchen', 'screen', this)"><span class="radio-dot"></span>จอครัวเท่านั้น</button>
+                  <button class="mode-opt" onclick="setStationMode('kitchen', 'print', this)"><span class="radio-dot"></span>พิมพ์ใบสั่งเท่านั้น</button>
+                  <button class="mode-opt on" onclick="setStationMode('kitchen', 'both', this)"><span class="radio-dot"></span>ทั้งจอและพิมพ์</button>
+                </div>
+                <div>
+                  <label class="field-label" for="addr-kitchen">ที่อยู่เครื่องพิมพ์ใบสั่ง (ครัว)</label>
+                  <div class="printer-row">
+                    <div class="input-box"><input id="addr-kitchen" type="text" value="192.168.1.50" aria-label="ที่อยู่เครื่องพิมพ์ใบสั่งครัว" /></div>
+                    <button class="btn" onclick="testPrint('ครัว', 'kitchen')">
+                      <svg class="i" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                      ทดสอบพิมพ์
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bar Station -->
+              <div class="station-card is-disconnected" id="stationCard-bar">
+                <div class="station-head">
+                  <span class="station-name">สถานี: บาร์</span>
+                  <span class="badge badge-danger" id="status-bar">
+                    <svg class="i" style="width:18px;height:18px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    ยังไม่ได้เชื่อมต่อ
+                  </span>
+                </div>
+                <div class="mode-list" data-station="bar">
+                  <button class="mode-opt" onclick="setStationMode('bar', 'screen', this)"><span class="radio-dot"></span>จอครัวเท่านั้น</button>
+                  <button class="mode-opt" onclick="setStationMode('bar', 'print', this)"><span class="radio-dot"></span>พิมพ์ใบสั่งเท่านั้น</button>
+                  <button class="mode-opt on" onclick="setStationMode('bar', 'both', this)"><span class="radio-dot"></span>ทั้งจอและพิมพ์</button>
+                </div>
+                <div>
+                  <label class="field-label" for="addr-bar">ที่อยู่เครื่องพิมพ์ใบสั่ง (บาร์)</label>
+                  <div class="printer-row">
+                    <div class="input-box"><input id="addr-bar" type="text" value="192.168.1.51" aria-label="ที่อยู่เครื่องพิมพ์ใบสั่งบาร์" /></div>
+                    <button class="btn" onclick="testPrint('บาร์', 'bar')">
+                      <svg class="i" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                      ทดสอบพิมพ์
+                    </button>
+                  </div>
+                </div>
+                <div class="printer-warn" id="warn-bar">
+                  <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                  <span>ยังไม่พบเครื่องพิมพ์ ตรวจปลั๊กไฟ กระดาษ หรือ Wi-Fi แล้วกด "ทดสอบพิมพ์" อีกครั้ง</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section C: Receipt Printer -->
+          <div class="settings-section">
+            <div class="sec-head">
+              <h2 class="sec-title">
+                <svg class="i" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+                3. เครื่องพิมพ์ใบเสร็จหน้าร้าน
+              </h2>
+              <span class="badge badge-ok" id="status-receipt">
+                <svg class="i" style="width:18px;height:18px" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                พร้อมใช้งาน
+              </span>
+            </div>
+
+            <div class="receipt-bar">
+              <button class="btn btn-sound-on" id="receiptToggleBtn" onclick="toggleReceiptPrinter()">
+                <svg class="i" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <span id="receiptToggleLabel">พิมพ์ใบเสร็จอัตโนมัติ: เปิด</span>
+              </button>
+
+              <div class="printer-row" style="flex:1;justify-content:flex-end">
+                <div class="input-box" style="max-width:260px">
+                  <input id="addr-receipt" type="text" value="192.168.1.40" aria-label="ที่อยู่เครื่องพิมพ์ใบเสร็จหน้าร้าน" />
+                </div>
+                <button class="btn" onclick="testPrint('ใบเสร็จหน้าร้าน', 'receipt')">
+                  <svg class="i" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                  ทดสอบพิมพ์ใบเสร็จ
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Dialog for เสร็จทั้งบิล -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <h2 id="confirmTitle">ยืนยันทำเสร็จทั้งบิล?</h2>
+      <p id="confirmBody" style="font-size:20px;color:var(--c-ink)"></p>
+      <p style="font-size:18px;color:var(--c-muted)">เมื่อกดยืนยันแล้ว รายการทั้งหมดในใบสั่งนี้จะย้ายไปหน้า "รายการที่ทำเสร็จแล้ว" และย้อนกลับไม่ได้</p>
+      <div class="modal-actions">
+        <button class="btn btn-soft" onclick="closeConfirm()">ยังไม่เสร็จ</button>
+        <button class="btn btn-success" onclick="confirmCompleteTicket()">ยืนยันเสร็จทั้งบิล</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      screen: 'kds',
+      stationFilter: 'all',
+      doneFilter: 'all',
+      soundOn: true,
+      offline: false,
+      forceEmpty: false,
+      role: 'owner',
+      receiptAutoPrint: true,
+      pendingCompleteId: null,
+      categories: [
+        { id: 'cat1', name: 'อาหารจานเดียว', station: 'kitchen' },
+        { id: 'cat2', name: 'กับข้าวและต้มยำ', station: 'kitchen' },
+        { id: 'cat3', name: 'เครื่องดื่ม', station: 'bar' },
+        { id: 'cat4', name: 'ของหวาน', station: 'bar' }
+      ],
+      tickets: [
+        {
+          id: 't1',
+          station: 'kitchen',
+          stationLabel: 'ครัว',
+          label: 'โต๊ะ T2',
+          sentTime: '12:02',
+          waitMin: 16,
+          sub: 'บิล #A-0011 · ส่ง 12:02',
+          lines: [
+            { id: 'l1', qty: 2, name: 'ข้าวผัดกุ้ง', variant: 'จานใหญ่', mods: ['เผ็ดน้อย', 'ไข่ดาว'], status: 'preparing' },
+            { id: 'l2', qty: 1, name: 'ต้มยำกุ้งน้ำข้น', variant: '', mods: ['ไม่ใส่ผักชี'], status: 'sent' }
+          ]
+        },
+        {
+          id: 't2',
+          station: 'bar',
+          stationLabel: 'บาร์',
+          label: 'สั่งกลับบ้าน #A-0012',
+          sentTime: '12:07',
+          waitMin: 11,
+          sub: 'บาร์ · ส่ง 12:07',
+          lines: [
+            { id: 'l3', qty: 1, name: 'ชาไทยเย็น', variant: 'แก้วใหญ่', mods: ['หวาน 50%', 'แยกน้ำแข็ง'], status: 'preparing' },
+            { id: 'l4', qty: 2, name: 'อเมริกาโน่เย็น', variant: '', mods: ['ไม่หวาน'], status: 'sent' }
+          ]
+        },
+        {
+          id: 't3',
+          station: 'kitchen',
+          stationLabel: 'ครัว',
+          label: 'โต๊ะ T5',
+          sentTime: '12:15',
+          waitMin: 3,
+          sub: 'บิล #A-0013 · ส่ง 12:15',
+          lines: [
+            { id: 'l5', qty: 1, name: 'กะเพราหมูกรอบไข่ดาว', variant: '', mods: ['เผ็ดกลาง', 'ไข่ดาวไม่สุก'], status: 'sent' },
+            { id: 'l6', qty: 1, name: 'ข้าวไข่เจียวหมูสับ', variant: '', mods: [], status: 'sent' }
+          ]
+        },
+        {
+          id: 't4',
+          station: 'bar',
+          stationLabel: 'บาร์',
+          label: 'สั่งล่วงหน้า รับ 14:30',
+          sentTime: '12:16',
+          waitMin: 2,
+          sub: 'คุณสมชาย · ส่ง 12:16',
+          lines: [
+            { id: 'l7', qty: 2, name: 'ลาเต้เย็น', variant: '', mods: ['หวาน 50%', 'นมโอ๊ต'], status: 'sent' },
+            { id: 'l8', qty: 1, name: 'เค้กมะพร้าวอ่อน', variant: '', mods: [], status: 'sent' }
+          ]
+        }
+      ],
+      doneTickets: [
+        { id: 'd1', station: 'kitchen', stationLabel: 'ครัว', finishedAt: '12:14', duration: '7 นาที', label: 'โต๊ะ T1', statusText: 'เสร็จแล้ว · รอเสิร์ฟ', statusCls: 'badge-teal', summary: '2× ผัดไทยกุ้งสด (ไม่ใส่ถั่วงอก) · 1× ทอดมันกุ้ง' },
+        { id: 'd2', station: 'bar', stationLabel: 'บาร์', finishedAt: '12:11', duration: '4 นาที', label: 'สั่งกลับบ้าน #A-0010', statusText: 'เสิร์ฟแล้ว', statusCls: 'badge-ok', summary: '2× ชาเขียวมัทฉะเย็น (หวาน 50%, นมโอ๊ต)' },
+        { id: 'd3', station: 'kitchen', stationLabel: 'ครัว', finishedAt: '12:06', duration: '9 นาที', label: 'โต๊ะ T4', statusText: 'เสิร์ฟแล้ว', statusCls: 'badge-ok', summary: '1× ข้าวคลุกกะปิ · 1× แกงจืดเต้าหู้หมูสับ' },
+        { id: 'd4', station: 'bar', stationLabel: 'บาร์', finishedAt: '11:58', duration: '3 นาที', label: 'สั่งกลับบ้าน #A-0009', statusText: 'เสิร์ฟแล้ว', statusCls: 'badge-ok', summary: '1× คาปูชิโน่ร้อน (ไม่หวาน) · 1× ครัวซองต์เนยสด' },
+        { id: 'd5', station: 'kitchen', stationLabel: 'ครัว', finishedAt: '11:52', duration: '8 นาที', label: 'สั่งล่วงหน้า รับ 12:00', statusText: 'เสิร์ฟแล้ว', statusCls: 'badge-ok', summary: '3× ข้าวผัดปู (ไม่ใส่ต้นหอม)' }
+      ]
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function goScreen(name) {
+      if (name === 'settings' && state.role !== 'owner') {
+        showToast('หน้านี้เปิดได้เฉพาะเจ้าของร้าน');
+        return;
+      }
+      state.screen = name;
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('screen-' + name);
+      if (target) target.classList.add('active');
+      document.querySelectorAll('.demo-btn').forEach(b => b.classList.toggle('on', b.dataset.screen === name));
+      document.querySelector('.content').scrollTop = 0;
+    }
+
+    function getLevel(waitMin) {
+      if (waitMin > 15) return { cls: 'level-urgent', tag: 'ด่วน · ' };
+      if (waitMin > 10) return { cls: 'level-warn', tag: 'รอนาน · ' };
+      return { cls: 'level-normal', tag: '' };
+    }
+
+    function renderTickets() {
+      const grid = document.getElementById('ticketsGrid');
+      const empty = document.getElementById('emptyState');
+
+      const allTickets = state.forceEmpty ? [] : state.tickets;
+      const kCount = allTickets.filter(t => t.station === 'kitchen').length;
+      const bCount = allTickets.filter(t => t.station === 'bar').length;
+      document.getElementById('cnt-all').textContent = allTickets.length;
+      document.getElementById('cnt-kitchen').textContent = kCount;
+      document.getElementById('cnt-bar').textContent = bCount;
+      document.getElementById('cnt-done').textContent = state.doneTickets.length;
+
+      const list = state.stationFilter === 'all'
+        ? allTickets
+        : allTickets.filter(t => t.station === state.stationFilter);
+
+      if (list.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.add('show');
+        return;
+      }
+      empty.classList.remove('show');
+
+      // Sort oldest-first (highest waitMin first)
+      const sorted = [...list].sort((a, b) => b.waitMin - a.waitMin);
+
+      grid.innerHTML = sorted.map(t => {
+        const lvl = getLevel(t.waitMin);
+        const allPreparing = t.lines.every(l => l.status === 'preparing');
+        const linesHtml = t.lines.map(l => {
+          const isPrep = l.status === 'preparing';
+          const modsHtml = l.mods.map(m => `<span class="mod-pill">${m}</span>`).join('');
+          const statusBadge = isPrep
+            ? `<span class="badge badge-warn">กำลังทำ</span>`
+            : `<span class="badge badge-teal">รอทำ</span>`;
+          const actionBtn = isPrep
+            ? `<button class="btn-line-done" onclick="advanceLine('${t.id}','${l.id}')">
+                 <svg class="i" style="width:20px;height:20px" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                 เสร็จแล้ว
+               </button>`
+            : `<button class="btn-line-start" onclick="advanceLine('${t.id}','${l.id}')">
+                 <svg class="i" style="width:20px;height:20px" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                 เริ่มทำ
+               </button>`;
+
+          return `
+            <div class="ticket-line ${isPrep ? 'is-preparing' : ''}">
+              <div class="line-left">
+                <div class="line-qty tabular">${l.qty}×</div>
+                <div class="line-info">
+                  <div class="line-name">${l.name}${l.variant ? `<span class="line-variant">(${l.variant})</span>` : ''}</div>
+                  ${modsHtml ? `<div class="mod-list">${modsHtml}</div>` : ''}
+                </div>
+              </div>
+              <div class="line-right">
+                ${statusBadge}
+                ${actionBtn}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <article class="ticket-card ${lvl.cls}">
+            <div class="ticket-head">
+              <div class="ticket-title-wrap">
+                <div class="ticket-title">${t.label}</div>
+                <div class="ticket-sub">${t.stationLabel} · ${t.sub}</div>
+              </div>
+              <div class="ticket-wait tabular">
+                <svg class="i" style="width:20px;height:20px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                ${lvl.tag}รอ ${t.waitMin} นาที
+              </div>
+            </div>
+            <div class="ticket-lines">${linesHtml}</div>
+            <div class="ticket-foot">
+              <button class="btn ${allPreparing ? 'btn-success' : 'btn-primary'} btn-complete-all" onclick="askCompleteTicket('${t.id}')">
+                <svg class="i" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>
+                เสร็จทั้งบิล
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function filterStation(st) {
+      state.stationFilter = st;
+      ['all', 'kitchen', 'bar'].forEach(k => {
+        document.getElementById('tab-' + k).classList.toggle('on', k === st);
+      });
+      renderTickets();
+    }
+
+    function advanceLine(ticketId, lineId) {
+      const t = state.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      const l = t.lines.find(x => x.id === lineId);
+      if (!l) return;
+
+      if (l.status === 'sent') {
+        l.status = 'preparing';
+        showToast(`เริ่มทำ: ${l.name}`);
+      } else {
+        t.lines = t.lines.filter(x => x.id !== lineId);
+        if (t.lines.length === 0) {
+          moveTicketToDone(t, [l]);
+          showToast(`เสร็จครบแล้ว: ${t.label} — ย้ายไปหน้าเสร็จแล้ววันนี้`);
+        } else {
+          showToast(`ทำเสร็จแล้ว: ${l.name}`);
+        }
+      }
+      renderTickets();
+      renderDone();
+    }
+
+    function askCompleteTicket(ticketId) {
+      const t = state.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      state.pendingCompleteId = ticketId;
+      document.getElementById('confirmBody').textContent = `${t.label} (${t.stationLabel}) · ครบทั้ง ${t.lines.length} รายการ`;
+      document.getElementById('confirmModal').classList.add('open');
+    }
+
+    function closeConfirm() {
+      state.pendingCompleteId = null;
+      document.getElementById('confirmModal').classList.remove('open');
+    }
+
+    function confirmCompleteTicket() {
+      const t = state.tickets.find(x => x.id === state.pendingCompleteId);
+      closeConfirm();
+      if (!t) return;
+      moveTicketToDone(t, t.lines);
+      renderTickets();
+      renderDone();
+      showToast(`ทำเสร็จทั้งบิลแล้ว: ${t.label}`);
+    }
+
+    function moveTicketToDone(ticket, completedLines) {
+      state.tickets = state.tickets.filter(x => x.id !== ticket.id);
+      const summary = completedLines.map(l => `${l.qty}× ${l.name}${l.mods.length ? ' (' + l.mods.join(', ') + ')' : ''}`).join(' · ');
+      state.doneTickets.unshift({
+        id: 'd-' + Date.now(),
+        station: ticket.station,
+        stationLabel: ticket.stationLabel,
+        finishedAt: '12:18',
+        duration: `${ticket.waitMin} นาที`,
+        label: ticket.label,
+        statusText: 'เสร็จแล้ว · รอเสิร์ฟ',
+        statusCls: 'badge-teal',
+        summary
+      });
+    }
+
+    function renderDone() {
+      const all = state.doneTickets;
+      document.getElementById('done-cnt-all').textContent = all.length;
+      document.getElementById('done-cnt-kitchen').textContent = all.filter(d => d.station === 'kitchen').length;
+      document.getElementById('done-cnt-bar').textContent = all.filter(d => d.station === 'bar').length;
+
+      const list = state.doneFilter === 'all' ? all : all.filter(d => d.station === state.doneFilter);
+      document.getElementById('doneList').innerHTML = list.map(d => `
+        <div class="done-card">
+          <div class="done-left">
+            <div class="done-time tabular">
+              <strong>เสร็จ ${d.finishedAt}</strong>
+              <span>ใช้เวลา ${d.duration}</span>
+            </div>
+            <div class="done-info">
+              <div class="done-title">
+                ${d.label}
+                <span class="badge badge-neutral">${d.stationLabel}</span>
+              </div>
+              <div class="done-items">${d.summary}</div>
+            </div>
+          </div>
+          <span class="badge ${d.statusCls}">${d.statusText}</span>
+        </div>
+      `).join('');
+    }
+
+    function filterDone(st) {
+      state.doneFilter = st;
+      ['all', 'kitchen', 'bar'].forEach(k => {
+        document.getElementById('done-tab-' + k).classList.toggle('on', k === st);
+      });
+      renderDone();
+    }
+
+    function renderCategories() {
+      document.getElementById('catAssignGrid').innerHTML = state.categories.map(c => `
+        <div class="cat-row">
+          <span class="cat-name">${c.name}</span>
+          <div class="seg-group">
+            <button class="seg-btn ${c.station === 'kitchen' ? 'on' : ''}" onclick="setCategoryStation('${c.id}','kitchen')">ครัว</button>
+            <button class="seg-btn ${c.station === 'bar' ? 'on' : ''}" onclick="setCategoryStation('${c.id}','bar')">บาร์</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function setCategoryStation(catId, st) {
+      const c = state.categories.find(x => x.id === catId);
+      if (!c) return;
+      c.station = st;
+      renderCategories();
+      showToast(`ย้ายหมวด "${c.name}" ไปที่สถานี ${st === 'kitchen' ? 'ครัว' : 'บาร์'}`);
+    }
+
+    function setStationMode(station, mode, btn) {
+      const parent = btn.closest('.mode-list');
+      parent.querySelectorAll('.mode-opt').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      const labels = { screen: 'จอครัวเท่านั้น', print: 'พิมพ์ใบสั่งเท่านั้น', both: 'ทั้งจอและพิมพ์' };
+      showToast(`สถานี${station === 'kitchen' ? 'ครัว' : 'บาร์'}: ${labels[mode]}`);
+    }
+
+    function testPrint(label, key) {
+      if (key === 'bar') {
+        showToast('ไม่พบเครื่องพิมพ์บาร์ กรุณาตรวจปลั๊กไฟ กระดาษ หรือ Wi-Fi');
+      } else {
+        showToast(`ส่งใบทดสอบพิมพ์ไปที่เครื่องพิมพ์${label}แล้ว`);
+      }
+    }
+
+    function toggleReceiptPrinter() {
+      state.receiptAutoPrint = !state.receiptAutoPrint;
+      const btn = document.getElementById('receiptToggleBtn');
+      const lbl = document.getElementById('receiptToggleLabel');
+      btn.className = 'btn ' + (state.receiptAutoPrint ? 'btn-sound-on' : 'btn-sound-off');
+      lbl.textContent = state.receiptAutoPrint ? 'พิมพ์ใบเสร็จอัตโนมัติ: เปิด' : 'พิมพ์ใบเสร็จอัตโนมัติ: ปิด';
+    }
+
+    function saveSettings() {
+      showToast('บันทึกการตั้งค่าสถานีและเครื่องพิมพ์เรียบร้อยแล้ว');
+    }
+
+    function toggleSound() {
+      state.soundOn = !state.soundOn;
+      const btn = document.getElementById('soundBtn');
+      const lbl = document.getElementById('soundLabel');
+      btn.className = 'btn ' + (state.soundOn ? 'btn-sound-on' : 'btn-sound-off');
+      lbl.textContent = state.soundOn ? 'เสียงเตือน: เปิด' : 'เสียงเตือน: ปิด';
+      showToast(state.soundOn ? 'เปิดเสียงเตือนเมื่อมีใบสั่งใหม่' : 'ปิดเสียงเตือนแล้ว');
+    }
+
+    function toggleOffline() {
+      state.offline = !state.offline;
+      document.body.classList.toggle('is-offline', state.offline);
+      const chip = document.getElementById('liveChip');
+      const chipTxt = document.getElementById('liveChipText');
+      const btn = document.getElementById('btnToggleOffline');
+      if (state.offline) {
+        chip.className = 'chip chip-warn';
+        chipTxt.textContent = 'ไม่มีเน็ต · รออัปเดต';
+        btn.textContent = 'เน็ต: ออฟไลน์';
+        btn.classList.add('warn');
+      } else {
+        chip.className = 'chip chip-ok';
+        chipTxt.textContent = 'อัปเดตอัตโนมัติ';
+        btn.textContent = 'เน็ต: ปกติ';
+        btn.classList.remove('warn');
+      }
+    }
+
+    function toggleEmpty() {
+      state.forceEmpty = !state.forceEmpty;
+      document.getElementById('btnToggleEmpty').textContent = state.forceEmpty ? 'คิว: ว่าง' : 'คิว: มี 4 บิล';
+      renderTickets();
+    }
+
+    function toggleRole() {
+      state.role = state.role === 'owner' ? 'staff' : 'owner';
+      document.body.classList.toggle('role-staff', state.role === 'staff');
+      document.getElementById('userName').textContent = state.role === 'owner' ? 'พี่นิด' : 'ป้าสม';
+      document.getElementById('userRoleLabel').textContent = state.role === 'owner' ? 'เจ้าของร้าน' : 'พนักงานครัว';
+      document.getElementById('btnToggleRole').textContent = state.role === 'owner' ? 'บทบาท: เจ้าของร้าน' : 'บทบาท: พนักงาน';
+      if (state.role === 'staff' && state.screen === 'settings') goScreen('kds');
+    }
+
+    // Initialize from URL query (?screen=kds|done|settings&clean=1&offline=1&empty=1)
+    (function init() {
+      renderTickets();
+      renderDone();
+      renderCategories();
+
+      const params = new URLSearchParams(location.search);
+      if (params.get('clean') === '1') document.body.classList.add('clean-mode');
+      if (params.get('offline') === '1') toggleOffline();
+      if (params.get('empty') === '1') toggleEmpty();
+      if (params.get('role') === 'staff') toggleRole();
+
+      const initial = params.get('screen') || location.hash.replace('#', '') || 'kds';
+      if (['kds', 'done', 'settings'].includes(initial)) {
+        goScreen(initial);
+      }
+    })();
+  </script>
+</body>
+</html>

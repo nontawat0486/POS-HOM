@@ -114,6 +114,9 @@ describe('orderCommands & shift/payment math', () => {
     const sales = (await db.table('stock_movements').toArray()) as Row[]
     expect(sales).toHaveLength(1)
     expect(sales[0]).toMatchObject({ type: 'sale', qty: -36, ref_table: 'order_lines', ref_id: 'l1' })
+    const jobs = (await db.table('print_jobs').toArray()) as Row[]
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]).toMatchObject({ kind: 'kitchen_ticket', station: 'kitchen', order_id: 'o1', status: 'pending' })
 
     // Offline void_line optimistically returns +36; server actually already moved line to 'preparing' -> returns movement_ids: []
     await voidLineInDb(db, { actorId: CASHIER }, 'o1', 'l1', 'เปลี่ยนใจ')
@@ -122,7 +125,7 @@ describe('orderCommands & shift/payment math', () => {
 
     const remote = new FakeRemote()
     remote.commandResult = (cmd) => (cmd.type === 'void_line' ? { order_id: 'o1', order_line_id: 'l1', movement_ids: [] } : undefined)
-    expect(await pushOutbox(db, remote)).toEqual({ sent: 3, failed: 0 })
+    expect(await pushOutbox(db, remote)).toEqual({ sent: 4, failed: 0 })
     // Settle dropped the optimistic local sale_return because server returned movement_ids: []
     expect(await db.table('stock_movements').count()).toBe(1)
     expect(((await db.table('stock_movements').toArray())[0] as Row).type).toBe('sale')
@@ -251,7 +254,7 @@ describe('orderCommands & shift/payment math', () => {
       return { order_id: 'o1', order_line_id: 'l1', movement_ids: retIds }
     }
 
-    expect(await pushOutbox(db, remote)).toEqual({ sent: 3, failed: 0 })
+    expect(await pushOutbox(db, remote)).toEqual({ sent: 4, failed: 0 })
     expect(await pullAll(db, remote)).toMatchObject({ ok: true })
     const movements = (await db.table('stock_movements').toArray()) as Row[]
     const onHand = movements.reduce((sum, m) => sum + Number(m.qty), 0)
@@ -337,5 +340,62 @@ describe('orderCommands & shift/payment math', () => {
     expect(voidRefundStatusText([ppRefund], false)).toContain('ไม่กระทบเงินสดในลิ้นชัก')
     expect(voidRefundStatusText([cashRefund], true)).toContain('หักยอดเงินสดในกะนี้ทันที')
     expect(voidRefundStatusText([cashRefund, ppRefund], true)).toContain('PromptPay')
+  })
+
+  it('sendLinesToKitchenInDb enqueues kitchen & bar print_jobs in same batch respecting kds_config modes and none category', async () => {
+    const db = freshDb()
+    await db.stores.put({
+      id: S,
+      name: 'หอมพริบพรี',
+      promptpay_id: null,
+      promptpay_kind: null,
+      vat_registered: false,
+      kds_config: {
+        kitchen: { mode: 'both', printer_host: '192.168.1.50', printer_port: 9100 },
+        bar: { mode: 'kds', printer_host: '', printer_port: 9100 },
+        receipt: { enabled: true, printer_host: '', printer_port: 9100 },
+      },
+      created_at: '2026-12-03T00:00:00Z',
+    })
+    await db.table('categories').bulkPut([
+      { id: 'c-food', store_id: S, name: 'อาหาร', station: 'kitchen' },
+      { id: 'c-bar', store_id: S, name: 'เครื่องดื่ม', station: 'bar' },
+      { id: 'c-none', store_id: S, name: 'ของแถม', station: 'none' },
+    ])
+    await db.table('menu_items').bulkPut([
+      { id: 'm-food', store_id: S, category_id: 'c-food', name: 'ข้าวผัด', kind: 'made', retail_stock_item_id: null, base_price: 60 },
+      { id: 'm-bar', store_id: S, category_id: 'c-bar', name: 'ชาไทย', kind: 'made', retail_stock_item_id: null, base_price: 50 },
+      { id: 'm-none', store_id: S, category_id: 'c-none', name: 'น้ำเปล่าขวด', kind: 'made', retail_stock_item_id: null, base_price: 15 },
+    ])
+    await db.table('orders').put({ id: 'o-kds', store_id: S, bill_no: 'A-261203-0010', channel: 'dine_in', status: 'open', discount_total: 0, total: 125 })
+    await db.table('order_lines').bulkPut([
+      { id: 'l-food', store_id: S, order_id: 'o-kds', menu_item_id: 'm-food', qty: 1, unit_price: 60, status: 'new' },
+      { id: 'l-bar', store_id: S, order_id: 'o-kds', menu_item_id: 'm-bar', qty: 1, unit_price: 50, status: 'new' },
+      { id: 'l-none', store_id: S, order_id: 'o-kds', menu_item_id: 'm-none', qty: 1, unit_price: 15, status: 'new' },
+    ])
+
+    const count = await sendLinesToKitchenInDb(db, { actorId: SERVER }, 'o-kds')
+    expect(count).toBe(3)
+
+    // Only kitchen job enqueued because bar mode='kds' and none category never prints
+    const jobs = (await db.table('print_jobs').toArray()) as Row[]
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]).toMatchObject({ kind: 'kitchen_ticket', station: 'kitchen', order_id: 'o-kds' })
+    const outbox = await db.outbox.toArray()
+    expect(outbox.every((e) => e.batch && e.batch === outbox[0]?.batch)).toBe(true)
+
+    // Switch bar to 'print' and send another bar item -> enqueues bar_ticket
+    await db.stores.update(S, {
+      kds_config: {
+        kitchen: { mode: 'both', printer_host: '192.168.1.50', printer_port: 9100 },
+        bar: { mode: 'print', printer_host: '192.168.1.51', printer_port: 9100 },
+        receipt: { enabled: true, printer_host: '', printer_port: 9100 },
+      },
+    })
+    await db.table('order_lines').put({ id: 'l-bar2', store_id: S, order_id: 'o-kds', menu_item_id: 'm-bar', qty: 2, unit_price: 50, status: 'new' })
+    await sendLinesToKitchenInDb(db, { actorId: SERVER }, 'o-kds')
+    const jobsAfter = (await db.table('print_jobs').toArray()) as Row[]
+    expect(jobsAfter).toHaveLength(2)
+    expect(jobsAfter.some((j) => j.kind === 'bar_ticket' && j.station === 'bar')).toBe(true)
   })
 })

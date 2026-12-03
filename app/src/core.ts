@@ -1,6 +1,12 @@
 // App-wide singletons: the local database, the sync engine and the active user.
 import { softDelete as softDeleteRow, saveRow, saveRows, voidPaidBill, type BatchItem } from './db/repo'
 import {
+  advanceKdsLineInDb,
+  enqueueTestPrintInDb,
+  markTicketReadyInDb,
+  saveStationSettingsInDb,
+} from './features/kds/kds'
+import {
   cancelBillInDb,
   payBillInDb,
   sendLinesToKitchenInDb,
@@ -8,7 +14,15 @@ import {
   voidLineInDb,
   type PaymentEntryInput,
 } from './lib/orderCommands'
-import { PosDB, type OutboxOp, type Row } from './db/schema'
+import {
+  PosDB,
+  type CategoryStation,
+  type KdsConfig,
+  type KdsStation,
+  type OutboxOp,
+  type Row,
+  type Store,
+} from './db/schema'
 import { createSupabaseRemote } from './db/supabaseRemote'
 import { SyncEngine } from './db/syncEngine'
 import { clientFor, isConfigured } from './features/auth/clients'
@@ -19,6 +33,7 @@ export const db = new PosDB(previewDbName() ?? 'pos')
 
 // ----- Active user (in memory only: a reload always returns to the lock screen) -----
 let activeUserId: string | null = null
+let activeStoreId: string | null = null
 const listeners = new Set<() => void>()
 
 export const session = {
@@ -29,8 +44,21 @@ export const session = {
   },
   set(userId: string | null): void {
     activeUserId = userId
+    if (!userId) {
+      activeStoreId = null
+      engine.refreshRealtime()
+      for (const fn of listeners) fn()
+      return
+    }
     for (const fn of listeners) fn()
-    if (userId) engine.kick()
+    engine.kick()
+    void Promise.all([db.profiles.get(userId), db.local_users.get(userId)])
+      .then(([p, u]) => {
+        if (activeUserId !== userId) return
+        activeStoreId = p?.store_id ?? u?.store_id ?? null
+        engine.refreshRealtime()
+      })
+      .catch(() => undefined)
   },
 }
 
@@ -44,6 +72,7 @@ export const engine = new SyncEngine(db, remote, {
   isOnline: () => navigator.onLine,
   canPull: () => activeUserId !== null,
   pullUserId: () => activeUserId,
+  storeId: () => activeStoreId,
 })
 
 // ----- Writes -----
@@ -113,6 +142,55 @@ export async function sendToKitchen(orderId: string): Promise<number> {
   const count = await sendLinesToKitchenInDb(db, { actorId: activeUserId }, orderId)
   if (count > 0) engine.kick()
   return count
+}
+
+async function requireOwner(action: string): Promise<string> {
+  if (!activeUserId) throw new Error('no active user')
+  const [p, u] = await Promise.all([db.profiles.get(activeUserId), db.local_users.get(activeUserId)])
+  const role = p?.role ?? u?.role
+  if (role !== 'owner') {
+    throw new Error(`เฉพาะเจ้าของร้านเท่านั้น (${action})`)
+  }
+  return activeUserId
+}
+
+export async function advanceKdsLine(lineId: string): Promise<'preparing' | 'ready' | null> {
+  if (!activeUserId) throw new Error('no active user')
+  const next = await advanceKdsLineInDb(db, { actorId: activeUserId }, lineId)
+  if (next) engine.kick()
+  return next
+}
+
+export async function markTicketReady(orderId: string, station: KdsStation): Promise<number> {
+  if (!activeUserId) throw new Error('no active user')
+  const count = await markTicketReadyInDb(db, { actorId: activeUserId }, orderId, station)
+  if (count > 0) engine.kick()
+  return count
+}
+
+export async function saveStationSettings(input: {
+  store: Store
+  categories: readonly Row[]
+  nextConfig: KdsConfig
+  categoryStations: ReadonlyMap<string, CategoryStation>
+}): Promise<void> {
+  const actorId = await requireOwner('save_station_settings')
+  await saveStationSettingsInDb(db, { actorId }, input)
+  engine.kick()
+}
+
+export async function enqueueTestPrint(input: {
+  storeId: string
+  storeName: string
+  station: KdsStation | 'receipt'
+  printerHost: string
+  printerPort: number
+  actorName: string
+}): Promise<Row> {
+  const actorId = await requireOwner('test_print')
+  const job = await enqueueTestPrintInDb(db, { actorId }, input)
+  engine.kick()
+  return job
 }
 
 export async function softDelete(table: string, row: Row): Promise<void> {

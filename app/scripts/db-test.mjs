@@ -11,7 +11,7 @@ const sql = (f) => readFileSync(join(root, f), 'utf8')
 
 // Minimal Supabase stand-in
 await db.exec(`
-  create role anon nologin; create role authenticated nologin; create role service_role nologin;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
   create schema extensions;
   create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb default '{}'::jsonb);
@@ -19,7 +19,7 @@ await db.exec(`
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to authenticated, anon;
   grant usage on schema public to authenticated, anon, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
   create publication supabase_realtime;
 `)
@@ -870,9 +870,128 @@ console.log('0010 atomic staff profile trigger on auth.users')
   }
 }
 
+console.log('0011 KDS stations, kds_config, and print_jobs')
+{
+  const coffeeCat = (await one(`select id, station from categories where name='กาแฟ'`))
+  if (coffeeCat.station === 'kitchen') { pass++; console.log('  ok   categories.station defaults to kitchen') }
+  else { fail++; console.log('  FAIL categories.station default =', coffeeCat.station) }
+
+  await ok('owner maps category to bar', 'owner', `update categories set station = 'bar' where id = '${coffeeCat.id}'`)
+  await ok('owner maps category to none', 'owner', `update categories set station = 'none' where id = '${coffeeCat.id}'`)
+  await ok('owner maps category back to bar', 'owner', `update categories set station = 'bar' where id = '${coffeeCat.id}'`)
+  await refused('invalid category station rejected', 'owner',
+    `update categories set station = 'prep' where id = '${coffeeCat.id}'`, /categories_station_check/)
+  await denied('cashier cannot change category station', 'cashier',
+    `update categories set station = 'kitchen' where id = '${coffeeCat.id}'`)
+  await denied('server cannot change category station', 'server',
+    `update categories set station = 'kitchen' where id = '${coffeeCat.id}'`)
+
+  // stores.kds_config default + RLS (all staff read, owner-only update)
+  await eq('server reads default kds_config', 'server',
+    `select (kds_config->'kitchen'->>'mode') || '/' || (kds_config->'bar'->>'mode') || '/' || (kds_config->'receipt'->>'enabled') || '/' || (kds_config->'kitchen'->>'printer_port') from stores where id = '${s}'`,
+    'both/both/true/9100')
+  await eq('cashier reads kds_config', 'cashier',
+    `select jsonb_typeof(kds_config) from stores where id = '${s}'`, 'object')
+  await denied('server cannot update stores.kds_config', 'server',
+    `update stores set kds_config = '{"kitchen":{"mode":"kds","printer_host":"","printer_port":9100}}'::jsonb where id = '${s}'`)
+  await denied('cashier cannot update stores.kds_config', 'cashier',
+    `update stores set kds_config = '{"kitchen":{"mode":"kds","printer_host":"","printer_port":9100}}'::jsonb where id = '${s}'`)
+  await refused('stores.kds_config rejects non-object jsonb', 'owner',
+    `update stores set kds_config = '[]'::jsonb where id = '${s}'`, /stores_kds_config_object_chk/)
+  await ok('owner updates stores.kds_config', 'owner',
+    `update stores set kds_config = '{"kitchen":{"mode":"both","printer_host":"192.168.1.50","printer_port":9100},"bar":{"mode":"kds","printer_host":"","printer_port":9100},"receipt":{"enabled":true,"printer_host":"192.168.1.40","printer_port":9100}}'::jsonb where id = '${s}'`)
+
+  // print_jobs extensions: kitchen_ticket, bar_ticket, receipt, test + station + error + printed_at + guard trigger
+  const PJ_K = '91000000-0000-0000-0000-000000000001'
+  const PJ_B = '91000000-0000-0000-0000-000000000002'
+  const PJ_T = '91000000-0000-0000-0000-000000000003'
+  const PJ_R = '91000000-0000-0000-0000-000000000004'
+  const PJ_S = '91000000-0000-0000-0000-000000000005'
+  const S2 = '40000000-0000-0000-0000-000000000002'
+  async function asService(name, q) {
+    await db.exec(`reset role; set role service_role`)
+    try { await db.query(q); pass++; console.log('  ok  ', name) }
+    catch (e) { fail++; console.log('  FAIL', name, '=>', e.message) }
+    finally { await db.exec(`reset role`) }
+  }
+
+  await ok('server inserts pending kitchen_ticket print job', 'server',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload) values ('${PJ_K}','${s}','kitchen_ticket','kitchen','${O1}','{"items":[]}'::jsonb)`)
+  await ok('server inserts pending bar_ticket print job', 'server',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload) values ('${PJ_B}','${s}','bar_ticket','bar','${O1}','{"items":[]}'::jsonb)`)
+  await ok('cashier inserts pending receipt print job', 'cashier',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload) values ('${PJ_R}','${s}','receipt','receipt','${O1}','{"items":[]}'::jsonb)`)
+  await refused('server cannot insert test print job', 'server',
+    `insert into print_jobs (store_id, kind, station, order_id, payload) values ('${s}','test','kitchen',null,'{}'::jsonb)`, /only owner can enqueue test print jobs/)
+  await refused('cashier cannot insert test print job', 'cashier',
+    `insert into print_jobs (store_id, kind, station, order_id, payload) values ('${s}','test','receipt',null,'{}'::jsonb)`, /only owner can enqueue test print jobs/)
+  await ok('owner inserts test print job without order_id', 'owner',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload) values ('${PJ_T}','${s}','test','receipt',null,'{"station":"receipt"}'::jsonb)`)
+  await asService('service_role can insert test print job',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload) values ('${PJ_S}','${s}','test','kitchen',null,'{"station":"kitchen"}'::jsonb)`)
+
+  await refused('client cannot insert pre-printed print job', 'owner',
+    `insert into print_jobs (store_id, kind, station, payload, status) values ('${s}','kitchen_ticket','kitchen','{}'::jsonb,'printed')`, /new print job must start as pending/)
+  await refused('client cannot insert print job with error set', 'owner',
+    `insert into print_jobs (store_id, kind, station, payload, error) values ('${s}','kitchen_ticket','kitchen','{}'::jsonb,'boom')`, /new print job must start as pending/)
+  await refused('print_jobs rejects unknown kind', 'owner',
+    `insert into print_jobs (store_id, kind, payload) values ('${s}','label','{}'::jsonb)`, /print_jobs_kind_check/)
+  await refused('print_jobs rejects invalid station', 'owner',
+    `insert into print_jobs (store_id, kind, station, payload) values ('${s}','test','prep','{}'::jsonb)`, /print_jobs_station_check/)
+  try {
+    await db.exec(`reset role; set role service_role`)
+    await db.query(`insert into print_jobs (store_id, kind, station, payload, status) values ('${s}','test','kitchen','{}'::jsonb,'queued')`)
+    fail++; console.log('  FAIL print_jobs rejects unknown status => was allowed')
+  } catch (e) {
+    if (/print_jobs_status_check/.test(e.message)) { pass++; console.log('  ok   print_jobs rejects unknown status =>', e.message) }
+    else { fail++; console.log('  FAIL print_jobs rejects unknown status => wrong error:', e.message) }
+  } finally { await db.exec(`reset role`) }
+  await denied('staff cannot insert print_jobs for another store', 'owner',
+    `insert into print_jobs (store_id, kind, station, payload) values ('${S2}','test','kitchen','{}'::jsonb)`)
+
+  // Clients cannot update status/error/printed_at; only service_role can claim ('printing') and mark printed/failed
+  await refused('cashier cannot mark print job failed', 'cashier',
+    `update print_jobs set status = 'failed', error = 'connection timeout' where id = '${PJ_T}'`, /only print service can update print job status/)
+  await refused('owner cannot mark print job printed', 'owner',
+    `update print_jobs set status = 'printed', printed_at = now() where id = '${PJ_K}'`, /only print service can update print job status/)
+  await refused('server cannot set print job error', 'server',
+    `update print_jobs set error = 'spoof' where id = '${PJ_K}'`, /only print service can update print job status/)
+  await refused('owner cannot call print_jobs_guard directly', 'owner',
+    `select print_jobs_guard()`, /permission denied/)
+
+  await asService('service_role claims pending job -> printing',
+    `update print_jobs set status = 'printing' where id = '${PJ_K}' and store_id = '${s}' and status = 'pending'`)
+  await eq('claimed job has printing status', 'server',
+    `select status from print_jobs where id = '${PJ_K}'`, 'printing')
+  await refused('owner cannot reset printing job back to pending', 'owner',
+    `update print_jobs set status = 'pending' where id = '${PJ_K}'`, /only print service can update print job status/)
+  await refused('upserting stale pending row cannot reset printing job back to pending', 'server',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload, status) values ('${PJ_K}','${s}','kitchen_ticket','kitchen','${O1}','{"items":[]}'::jsonb,'pending') on conflict (id) do update set status = excluded.status`, /only print service can update print job status/)
+
+  await asService('service_role marks printing job -> printed with printed_at',
+    `update print_jobs set status = 'printed', error = null, printed_at = now() where id = '${PJ_K}'`)
+  await asService('service_role marks test job -> failed with error',
+    `update print_jobs set status = 'failed', error = 'connection timeout' where id = '${PJ_T}'`)
+  await asService('service_role claims receipt job -> printing (kept to test rollback refusal)',
+    `update print_jobs set status = 'printing' where id = '${PJ_R}'`)
+
+  await refused('cashier cannot reset printed job back to pending', 'cashier',
+    `update print_jobs set status = 'pending', printed_at = null where id = '${PJ_K}'`, /only print service can update print job status/)
+  await refused('server cannot reset printed job back to pending via explicit update', 'server',
+    `update print_jobs set status = 'pending', printed_at = null where id = '${PJ_K}'`, /only print service can update print job status/)
+  await ok('offline resend of already-printed print job via ON CONFLICT DO NOTHING succeeds', 'server',
+    `insert into print_jobs (id, store_id, kind, station, order_id, payload, status) values ('${PJ_K}','${s}','kitchen_ticket','kitchen','${O1}','{"items":[]}'::jsonb,'pending') on conflict (id) do nothing`)
+  await eq('already-printed print job preserves status = printed after ON CONFLICT DO NOTHING resend', 'server',
+    `select status from print_jobs where id = '${PJ_K}'`, 'printed')
+  await refused('owner cannot reset failed job back to pending', 'owner',
+    `update print_jobs set status = 'pending', error = null where id = '${PJ_T}'`, /only print service can update print job status/)
+  await ok('client can soft-delete pending print job without touching status/printed_at/error', 'owner',
+    `update print_jobs set deleted_at = now() where id = '${PJ_B}'`)
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
-for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()']]) {
+for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads stores', 'select kds_config from stores'], ['anon reads print_jobs', 'select * from print_jobs'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()']]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
@@ -885,7 +1004,25 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+console.log('rollbacks: 0011, 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+await refusedFile('0011 rollback refuses while step 5 print_jobs exist', 'docs/rollback/0011_kds_stations.down.sql', /step 5 print_jobs exist/)
+// Test only: clean step 5 print_jobs before verifying 0011 -> 0010 rollback
+await db.exec(`delete from print_jobs where kind in ('bar_ticket', 'test')`)
+await refusedFile('0011 rollback refuses while printing status print_jobs exist', 'docs/rollback/0011_kds_stations.down.sql', /step 5 print_jobs exist/)
+await db.exec(`update print_jobs set status = 'printed' where status = 'printing'`)
+try { await db.exec(sql('docs/rollback/0011_kds_stations.down.sql')); pass++; console.log('  ok   0011 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0011 rollback runs =>', e.message) }
+await eq('0011 columns, trigger, and index gone', null,
+  `select (not exists (select 1 from information_schema.columns where table_name='categories' and column_name='station')
+    and not exists (select 1 from information_schema.columns where table_name='stores' and column_name='kds_config')
+    and not exists (select 1 from information_schema.columns where table_name='print_jobs' and column_name in ('station','error','printed_at'))
+    and to_regclass('public.print_jobs_pending_idx') is null
+    and to_regprocedure('public.print_jobs_guard()') is null
+    and not exists (select 1 from pg_trigger where tgname = 'trg_print_jobs_guard'))::text`, 'true')
+await refused('bar_ticket rejected after 0011 rollback', 'owner',
+  `insert into print_jobs (store_id, kind, payload) values ('${s}','bar_ticket','{}'::jsonb)`, /print_jobs_kind_check/)
+await refused('printing status rejected after 0011 rollback', 'owner',
+  `insert into print_jobs (store_id, kind, payload, status) values ('${s}','kitchen_ticket','{}'::jsonb,'printing')`, /print_jobs_status_check/)
 try { await db.exec(sql('docs/rollback/0010_staff_profile_trigger.down.sql')); pass++; console.log('  ok   0010 rollback runs') }
 catch (e) { fail++; console.log('  FAIL 0010 rollback runs =>', e.message) }
 await eq('0010 trigger and functions gone', null,

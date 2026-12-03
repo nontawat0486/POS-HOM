@@ -6,8 +6,17 @@ import type { DeviceInfo, LocalUser, OutboxEntry, PosDB, Profile, Row, Store } f
 import { nextBillNo } from '../../lib/billNo'
 import { toBaht, toSatang } from '../../lib/money'
 import { calcOrderTotalsSatang, calcShiftSummary, type ShiftSummary } from '../../lib/orderCommands'
+import {
+  channelBadgeLabel,
+  elapsedMinutes,
+  formatThaiDateTime,
+  formatTimeHHMM,
+  isTodayLocal,
+  orderHeading,
+  tableTitle,
+} from '../../lib/orderFormat'
 import { isPayment } from '../../lib/payments'
-import type { PromptPayKind } from '../../lib/promptpay'
+import { buildPromptPayPayload, type PromptPayKind } from '../../lib/promptpay'
 import { uuidv7 } from '../../lib/uuid'
 import { bahtShort, calcUnitPriceSatang, loadMenuData, type MenuData, type MenuItem } from '../menu/menu'
 
@@ -210,56 +219,7 @@ export async function loadOrdersSnapshot(source: PosDB = db): Promise<OrdersSnap
   }
 }
 
-export function formatTimeHHMM(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return ''
-  return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false })
-}
-
-export function formatThaiDateTime(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return ''
-  return `${d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} ${formatTimeHHMM(iso)}`
-}
-
-export function isTodayLocal(iso: string | null | undefined, now: Date = new Date()): boolean {
-  if (!iso) return false
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return false
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
-}
-
-export function elapsedMinutes(iso: string | null | undefined, nowMs: number = Date.now()): number {
-  if (!iso) return 0
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return 0
-  return Math.max(0, Math.floor((nowMs - t) / 60_000))
-}
-
-export function tableTitle(tableName: string | undefined): string {
-  if (!tableName) return 'ทานที่ร้าน'
-  return `โต๊ะ ${tableName}`
-}
-
-export function channelBadgeLabel(channel: OrderChannel): string {
-  if (channel === 'dine_in') return 'ทานที่ร้าน'
-  if (channel === 'takeaway') return 'สั่งกลับบ้าน'
-  return 'สั่งล่วงหน้า'
-}
-
-export function orderHeading(order: Order, tablesById: ReadonlyMap<string, DiningTable>): string {
-  if (order.channel === 'dine_in') {
-    const tbl = order.table_id ? tablesById.get(order.table_id) : undefined
-    return tableTitle(tbl?.name)
-  }
-  if (order.channel === 'preorder') {
-    const time = order.pickup_at ? `รับ ${formatTimeHHMM(order.pickup_at)}` : ''
-    return ['สั่งล่วงหน้า', time, order.customer_name?.trim()].filter(Boolean).join(' · ')
-  }
-  return ['สั่งกลับบ้าน', order.customer_name?.trim()].filter(Boolean).join(' · ')
-}
+export { channelBadgeLabel, elapsedMinutes, formatThaiDateTime, formatTimeHHMM, isTodayLocal, orderHeading, tableTitle }
 
 export const LINE_STATUS_META: Record<LineStatus, { label: string; badgeClass: string }> = {
   new: { label: 'ยังไม่ส่ง', badgeClass: 'badge badge-warn' },
@@ -592,6 +552,21 @@ export async function enqueueReceiptPrintJob(params: {
   const activeLines = params.lines.filter((l) => l.order_id === params.order.id && l.status !== 'voided')
   const orderPayments = params.payments.filter((p) => p.order_id === params.order.id)
   const totals = calcOrderTotalsSatang(activeLines, params.order.discount_total)
+  const ppCfg = storePromptPayConfig(params.store)
+  const hasPromptPayPayment = orderPayments.some((p) => p.method === 'promptpay')
+  let promptpayQrPayload: string | null = null
+  if (ppCfg && totals.netTotalSatang > 0 && params.order.status !== 'voided' && (params.order.status === 'open' || hasPromptPayPayment)) {
+    try {
+      promptpayQrPayload = buildPromptPayPayload({
+        id: ppCfg.id,
+        kind: ppCfg.kind,
+        amountSatang: totals.netTotalSatang,
+      })
+    } catch {
+      promptpayQrPayload = null
+    }
+  }
+
   const payload = {
     store_name: params.store?.name ?? 'หอมพริบพรี',
     bill_no: params.order.bill_no,
@@ -609,6 +584,7 @@ export async function enqueueReceiptPrintJob(params: {
     subtotal: toBaht(totals.subtotalSatang),
     discount: toBaht(totals.discountSatang),
     total: toBaht(totals.netTotalSatang),
+    promptpay_qr_payload: promptpayQrPayload,
     payments: orderPayments.map((p) => ({
       method: p.method,
       kind: p.kind ?? 'payment',
@@ -630,9 +606,12 @@ export async function enqueueReceiptPrintJob(params: {
     id: uuidv7(),
     store_id: params.order.store_id,
     kind: 'receipt',
+    station: 'receipt',
     order_id: params.order.id,
     payload,
     status: 'pending',
+    error: null,
+    printed_at: null,
     created_at: now,
     updated_at: now,
     deleted_at: null,
