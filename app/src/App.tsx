@@ -15,6 +15,7 @@ import { MenuPage } from './features/menu/MenuPage'
 import { OrdersFlow } from './features/orders/OrdersFlow'
 import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
 import { useReviewCounts } from './features/review/useReview'
+import { ReportsPage } from './features/reports/ReportsPage'
 import { StockPage } from './features/stock/StockPage'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
 import { useActiveUser, useActiveUserId, useDeviceUsers } from './hooks'
@@ -97,7 +98,7 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'orders' | 'kds' | 'stock' | 'menu' | 'staff' | 'sync' | 'review'
+type Page = 'home' | 'orders' | 'kds' | 'stock' | 'reports' | 'menu' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
@@ -108,7 +109,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const isOwner = user.role === 'owner'
   const isManager = isOwner || user.role === 'cashier'
   const ownerOnly = page === 'menu' || page === 'staff' || page === 'review'
-  const managerOnly = page === 'stock'
+  const managerOnly = page === 'stock' || page === 'reports'
   const blocked = (!isOwner && ownerOnly) || (!isManager && managerOnly)
   const activePage: Page = blocked ? 'home' : page
 
@@ -134,6 +135,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
           activePage !== 'orders' &&
           activePage !== 'kds' &&
           activePage !== 'stock' &&
+          activePage !== 'reports' &&
           !(activePage === 'menu' && editingMenu) && (
             <div className="page">
               <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
@@ -161,7 +163,14 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
                   onClick={() => setPage('stock')}
                 />
               )}
-              <Tile icon="chart" label="รายงาน" />
+              {isManager && (
+                <Tile
+                  icon="chart"
+                  label={isOwner ? 'รายงาน' : 'สรุปกะ'}
+                  note={isOwner ? 'ยอดขาย กำไร สต็อก ยกเลิก/ส่วนลด' : 'สรุปกะและยอดรับชำระ'}
+                  onClick={() => setPage('reports')}
+                />
+              )}
               {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => setPage('menu')} />}
               {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
               {isOwner && (
@@ -180,6 +189,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
         {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
         {activePage === 'kds' && <KdsPage user={user} onBackHome={() => setPage('home')} />}
         {activePage === 'stock' && isManager && <StockPage user={user} onBackHome={() => setPage('home')} />}
+        {activePage === 'reports' && isManager && <ReportsPage user={user} onBackHome={() => setPage('home')} />}
         {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
         {activePage === 'staff' && isOwner && <StaffPage user={user} />}
         {activePage === 'sync' && <SyncIssuesPage role={user.role} />}

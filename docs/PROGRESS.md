@@ -4,13 +4,13 @@
 |---|---|---|
 | 1 | Supabase schema + RLS + seed | เสร็จ (`0001`, `0002`) |
 | 1.1 | เสริมซิงก์และ trigger กันสิทธิ์ (`0003_sync_guards.sql`) | เสร็จ ทดสอบในเครื่องผ่าน 40 ข้อ |
-| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0012` apply แล้ว, Edge Function `create-staff` v2 deploy แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
+| 1.5 | apply ขึ้นโปรเจกต์ Supabase จริง | เสร็จ (migration `0001`–`0013` apply แล้ว, Edge Function `create-staff` v2 deploy แล้ว, สร้างผู้ใช้คนแรก/ร้าน/PIN/เครื่องแล้ว, รัน `supabase/seed.sql` แล้ว) |
 | 2 | โครง PWA + Dexie + ซิงก์ + Auth/PIN | เสร็จ (Vitest 124, PGlite 338, `EndUsersTest` ผ่านบน `pos-preview`; เหลือเทสต์ flow จริงหลัง login กับ Supabase) |
 | 3 | เมนู ตัวเลือก สูตร | เสร็จ (2 ธ.ค. 2026: `features/menu/`, Vitest 135/135, PGlite 338/338, `vite build`, Claude `Reviewer` Pass, `EndUsersTest` 8/8 Pass บน `pos-preview`) |
 | 4 | ออเดอร์ โต๊ะ ชำระเงิน ปิดกะ | เสร็จ (2 ธ.ค. 2026: `0008_order_commands.sql` apply ขึ้น Supabase แล้ว + Vitest 159/159 + PGlite 387/387 + `vite build` + Claude `Reviewer` Pass + `EndUsersTest` 8/8 Pass + เก็บ 3 จุดเล็กแล้ว) |
 | 5 | KDS + print bridge | เสร็จ (3 ธ.ค. 2026: `0011_kds_stations.sql` apply ขึ้น Supabase แล้ว + Realtime pull + `features/kds/` + `print-bridge/` แบบ A Raster Bitmap + Vitest 190/190 & 12/12 + PGlite 499/499 + Claude `Reviewer` รอบ 3 Pass + `EndUsersTest` 4/4 Pass) |
 | 6 | สต็อก | เสร็จ (4 ธ.ค. 2026: `0012_stock_ops.sql` apply ขึ้น Supabase แล้ว + `stockOps.ts`/`barcode.ts` + `features/stock/` + POS barcode scan + Vitest 202/202 + PGlite 548/548 + Claude `Reviewer` รอบ 2 Pass + `EndUsersTest` 7/7 Pass) |
-| 7 | รายงาน + ทดสอบก่อนใช้จริง | ยังไม่เริ่ม |
+| 7 | รายงาน + ทดสอบก่อนใช้จริง | เสร็จ (4 ธ.ค. 2026: `0013_reports.sql` apply ขึ้น Supabase แล้ว + `lib/reports.ts` + `features/reports/` + `docs/LAUNCH_CHECKLIST.md` + Vitest 210/210 + PGlite 603/603 + Claude `Reviewer` รอบ 2 Pass + `EndUsersTest` 5/5 Pass) |
 
 ## โปรเจกต์ Supabase
 - `POS_System` ref `zpmxedfwaouwbdmrjtit` (ap-southeast-1, Postgres 17.6) restore จากสถานะพักเมื่อ 13 พ.ย. 2026
@@ -37,8 +37,8 @@
 
 ## การทดสอบ
 - `app/` `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `app/` `npm run test` (Vitest 202 ข้อ, 19 ไฟล์): เพิ่ม `stockOps` (7 ข้อ: `computeWeightedAvgCost`, `computeStockLevels` รวม FIFO วันหมดอายุ, `recordPurchaseInDb` + ซิงก์ `cashier` ไม่ชน RLS `stock_items`, `recordStocktakeInDb` ข้ามยอดต่าง 0, `recordWasteOrAdjustInDb` + `audit_log`, ตั้งวันเตือนหมดอายุ/ผู้ขายเฉพาะ `owner`, role guard ใน `core.ts`) และ `barcode` (5 ข้อ: keyboard-wedge interval/minLength/Enter/Escape/Shift/editable guard และ `findRetailMenuByBarcode`), ร่วมกับชุดทดสอบเดิมทั้งหมด (`kds`, `supabaseRemote`, `syncEngine`, `orderCommands`, `username`, `authService`, `StaffPage`, `createStaffHandler`, `billNo`, `promptpay`, `stock`, `outbox`, `pull`, `review`, `menu`, `voidBill`, UUIDv7, เงิน, PIN hash)
-- `app/` `npm run test:db` (PGlite 548 ข้อ): migration `0001`–`0012` + seed + สิทธิ์ server/cashier/owner/anon/service_role + `BILL_LIFECYCLE` + Step 4 commands + `0009`/`0010` + `0011` + `0012` (`stores.expiry_alert_days` 1–90, trigger `update_avg_cost_on_purchase` แบบ `SECURITY DEFINER` คำนวณถัวเฉลี่ยถ่วงน้ำหนักทั้ง `owner`/`cashier`/สต็อกเริ่ม ≤ 0/ส่งซ้ำ `ON CONFLICT DO NOTHING`, และเงื่อนไข `stock_movements` สำหรับ `waste`/`purchase`/`adjust`/`stocktake`) + rollback `0012`→`0011`→`0010`→`0009`→`0008`→`0007`→`0006`→`0005`
+- `app/` `npm run test` (Vitest 210 ข้อ, 20 ไฟล์): เพิ่ม `reports` (8 ข้อ: `getDateRangePreset`/`toBangkokDateIso` ข้ามเที่ยงคืน UTC+7 และปีอธิกสุรทิน, `computeSalesReport` หักคืนเงิน Void/ตัด `cancelled`/PromptPay เรียงใหม่สุดก่อน/กันหาร 0, `computeShiftReport` ตรงสูตร `ShiftCloseScreen` + ก3, `computeMenuProfitReport` สูตร+variant+modifier_effects/`retail`/กันหาร 0, `computeStockReport` มูลค่าคงเหลือ+ของเสีย+ส่วนต่างนับสต็อก, `computeStaffAuditReport` กรอง void/cancel/discount, `exportRowsToCsv` UTF-8 BOM + กัน CSV formula-injection `=,+,-,@,\t,\r`, และชุด parity เทียบสูตร `reports.ts` ตรงกับ `0013` SQL RPC), ร่วมกับชุดทดสอบเดิมทั้งหมด (`stockOps`, `barcode`, `kds`, `supabaseRemote`, `syncEngine`, `orderCommands`, `username`, `authService`, `StaffPage`, `createStaffHandler`, `billNo`, `promptpay`, `stock`, `outbox`, `pull`, `review`, `menu`, `voidBill`, UUIDv7, เงิน, PIN hash)
+- `app/` `npm run test:db` (PGlite 603 ข้อ): migration `0001`–`0013` + seed + สิทธิ์ server/cashier/owner/anon/service_role + `BILL_LIFECYCLE` + Step 4 commands + `0009`–`0012` + `0013` (`report_sales_summary`, `report_promptpay_ledger`, `report_shift_summary`, `report_menu_profit`, `report_stock_valuation`, `report_staff_audit`: คำนวณยอดสุทธิ/คืนเงิน Void/เวลา Bangkok/กำไรสูตร+modifier+retail/ของเสีย+นับสต็อก/audit, `cashier` ใช้ได้เฉพาะ `report_shift_summary` และถูกปฏิเสธ `42501` อีก 5 ฟังก์ชัน, `server`/`anon` ถูกปฏิเสธทุกฟังก์ชัน, แยกข้อมูลคนละร้าน, กันช่วงวันเกิน 366 วัน `22023` ครบ 6 ฟังก์ชัน, และตรวจ TS/SQL formula parity กับ `reports.ts`) + rollback `0013`→`0012`→`0011`→`0010`→`0009`→`0008`→`0007`→`0006`→`0005`
 - `app/` `npm run build`: ผ่าน (`tsc --noEmit && vite build` + PWA precache 16 รายการ; มีคำเตือน JS > 500 kB)
 - `print-bridge/` `npm run typecheck` + `npm run test` (Vitest 12 ข้อ, 1 ไฟล์) + `npm run build`: ผ่าน (`GS v 0` raster encoding, แสดงผลภาษาไทย/SVG/bitmap/ตัดอักขระควบคุม XML, ใบสั่งครัว/บาร์, ใบเสร็จ 80mm พร้อม PromptPay QR และตรา `VOID`, SSRF guard บังคับ IP วงร้าน/โดเมน `.local` และพอร์ต 9100 เท่านั้น, claim คิวแบบ atomic + retry TCP + แยก error การพิมพ์กับ DB, คิวอิสระแยกสถานี, ตัดใบสั่งเก่าเกินกำหนดโดยใช้เวลาเซิร์ฟเวอร์ `synced_at ?? created_at`, กู้คืนงาน `'printing'` ค้างเกิน `STUCK_PRINTING_MINUTES` (ค่าเริ่มต้น 2 นาที) เป็น `'failed'` เพื่อแจ้งเตือนบน KDS, `sendTcp9100` resolve ทันทีหลัง flush + กัน late error + ตั้ง timer ทำลาย socket ค้าง 2 วิ, `DRY_RUN=1`)
 - Deno (`create-staff`): โหลด `supabase/functions/create-staff/index.ts` + `handler.ts` และตอบ `OPTIONS 200 ok` ผ่านบนเครื่อง
@@ -102,6 +102,20 @@
   - `OrderScreen.tsx`: ต่อ `createBarcodeScanner` + `findRetailMenuByBarcode` พร้อมคิวสแกน FIFO (`scanQueueRef`) กันสแกนรัวตกหล่น และเปิด `ModifierModal` เมื่อสินค้ามีขนาดหรือตัวเลือกบังคับ โดยไม่รบกวนช่องพิมพ์/modal
   - `dev/preview.ts`: เพิ่ม fixture ร้านค้า, บาร์โค้ด, สินค้าพร้อมขาย (`น้ำดื่มหอมพริบพรี 600 มล.` บาร์โค้ด `8851234000012`), รายการใกล้หมด (`เมล็ดกาแฟคั่วกลาง`, `นมสดพาสเจอร์ไรส์`), และวันหมดอายุในอีก 2–3 วันโดยคง fixture เดิมครบถ้วน
 
+## สเต็ป 7: สิ่งที่มีแล้ว (4 ธ.ค. 2026 — เสร็จสิ้น: apply `0013` + Claude `Reviewer` รอบ 2 Pass + `EndUsersTest` 5/5 Pass)
+- Migration `supabase/migrations/0013_reports.sql` + Rollback `docs/rollback/0013_reports.down.sql` (**apply ขึ้น Supabase จริงแล้ว**, ทดสอบ PGlite 603/603 ผ่าน):
+  - 6 Report RPCs แบบ `SECURITY INVOKER` + `set search_path = public, pg_temp` + `revoke all from public, anon` + `grant execute to authenticated` + role guard `42501` + กันช่วงวันเกิน 366 วัน (`22023`) ภายใน: `report_sales_summary` (`owner`), `report_promptpay_ledger` (`owner`), `report_shift_summary` (`owner`/`cashier`), `report_menu_profit` (`owner`), `report_stock_valuation` (`owner`), `report_staff_audit` (`owner`)
+- Pure Offline Report Engine (`app/src/lib/reports.ts` + `app/src/lib/reports.test.ts`, Vitest 8/8 ผ่าน):
+  - `getDateRangePreset`, `toBangkokDateIso`, `computeSalesReport`, `computeShiftReport`, `computeMenuProfitReport`, `computeStockReport`, `computeStaffAuditReport`, `exportRowsToCsv` (คำนวณสตางค์จำนวนเต็มในเครื่องตรงสูตร SQL RPCs และกัน CSV formula-injection)
+- หน้าจอรายงาน UI (`app/src/features/reports/`, `App.tsx`, `Icon.tsx`, `styles.css`, `dev/preview.ts`):
+  - `ReportsPage.tsx`: แยกสิทธิ์ตามบทบาท (`owner` เห็นครบ 4 แท็บ + ปุ่ม `ส่งออกตาราง` UTF-8 BOM CSV ที่รวมรายการโอน PromptPay บนแท็บยอดขายและส่งออกเฉพาะพนักงานที่กรองอยู่บนแท็บยกเลิก/ส่วนลด, `cashier` เห็นเฉพาะ `สรุปกะ`, ซ่อนจาก `server` พร้อม role guard), แถบเลือกช่วงเวลา (`วันนี้`, `เมื่อวาน`, `7 วันล่าสุด`, `เดือนนี้`, `เลือกวัน`), แบนเนอร์แจ้งเตือนเมื่อออฟไลน์ (`แสดงข้อมูลในเครื่อง — จะอัปเดตครบทุกเครื่องเมื่อเชื่อมต่ออินเทอร์เน็ต`), โหลดเฉพาะตาราง Dexie ที่จำเป็นต่อ role และแท็บที่เปิดผ่าน `useLiveQuery`
+  - `SalesReportTab.tsx`: KPI 4 ใบ, การ์ด `สรุปกะและการรับชำระ` (มุมมองแคชเชียร์เห็นเฉพาะส่วนนี้), ตารางยอดขายรายวันเมื่อเลือกหลายวัน, ตาราง `รายการโอน PromptPay (เทียบยอดธนาคาร)` (`รับเงินแล้ว`/`คืนเงินแล้ว`)
+  - `MenuProfitTab.tsx`: KPI 3 ใบ, ปุ่มเรียง `ขายดีสุด`/`ขายน้อยสุด`/`กำไรสูงสุด`, อันดับเมนูพร้อมต้นทุนตามสูตร อัตรากำไร % และหมายเหตุวิธีคำนวณรายได้/ต้นทุน
+  - `StockReportTab.tsx`: KPI 3 ใบ, มูลค่าสต็อกคงเหลือปัจจุบัน, ส่วนต่างจากการนับสต็อก, ประวัติของเสีย
+  - `StaffAuditTab.tsx`: การ์ดสรุปรายพนักงานกดกรองได้ (ใช้ `<span>` ภายใน `<button>` ตาม HTML5 semantics) + ตารางประวัติ `ยกเลิกบิล`/`ยกเลิกรายการ`/`ส่วนลด`
+  - `dev/preview.ts`: เพิ่ม fixture วันนี้ครบทั้ง 4 แท็บ (กะเช้าปิดแล้ว + กะบ่ายเปิดอยู่, บิลเงินสด/PromptPay พร้อมอ้างอิงและคืนเงิน, ของเสีย/นับสต็อก, ประวัติยกเลิก/ส่วนลดจาก `สมชาย` และ `น้อย`) โดยคง fixture สเต็ป 2–6 เดิมครบถ้วน
+- Checklist ทดสอบก่อนเปิดใช้จริง (`docs/LAUNCH_CHECKLIST.md`): ครบทั้งระบบจริง (`<username>@homprippri.local`, Realtime, PromptPay 2 ธนาคาร, `print-bridge/`), ออฟไลน์ทั้งวัน, สองเครื่องพร้อมกัน, เครื่องพิมพ์/bridge ดับ + ตัดใบสั่ง 15 นาที + กู้คืน `printing`, และแท็บเล็ตแบตหมดกลางบิล
+
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
 - `supabaseRemote.ts` ส่วนที่คุยกับ Supabase จริง (unit test ใช้ remote จำลอง ทดสอบเฉพาะ `classifyError`)
@@ -138,4 +152,4 @@
 - ~~cursor ค้าง (Reviewer r2 ข้อ B)~~ แก้แล้ว 1 ธ.ค. 2026: `pull.ts` ตรึง cursor เฉพาะรายการ `pending` (ยังข้ามไม่เขียนทับแถว `failed`) และ `discardFailedGroup` ("ยกเลิกรายการนี้") ถอย `sync_state` cursor ของตารางไปที่ `synced_at` ของแถว (หรือ `null` ถ้าไม่มี `synced_at`) พร้อม unit test
 - ~~Reviewer ข้อ 9 เดิม~~ แก้แล้ว 1 ธ.ค. 2026: `loadLookup`/`useLookup` อ่านเฉพาะคีย์ที่ใช้จาก `sync_conflicts` และ `failed` outbox แทนการอ่านทั้งตาราง, `StatusBar` `useTwoRows` ใส่ dependency array ตามค่าที่มีผลต่อความกว้าง, และ `SyncEngine`/`SyncIssuesPage`/`StatusBar` แสดงชื่อผู้ใช้เมื่อ pull ล้มเหลวด้วย `auth` (`pullUserId` + fallback ปลอดภัย) (insert op ไม่ stampLww แก้แล้ว 1 ธ.ค. 2026: `saveRows` stamp ทุก op บนตาราง lww)
 - ~~สถานีครัว/บาร์ต่อหมวดหมู่ (สเต็ป 5)~~ ทำแล้วใน `0011_kds_stations.sql` และ `features/kds/` (รออนุมัติ apply)
-- view/RPC รายงาน (สเต็ป 7)
+- ~~view/RPC รายงาน (สเต็ป 7)~~ เขียน SQL RPCs `0013_reports.sql` + offline engine `lib/reports.ts` + `LAUNCH_CHECKLIST.md` แล้ว (รออนุมัติ apply `0013` และทำหน้าจอรายงานหลังอนุมัติดีไซน์)

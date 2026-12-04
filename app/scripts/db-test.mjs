@@ -1123,9 +1123,321 @@ console.log('0012 stock ops, weighted avg_cost trigger & expiry_alert_days')
     `select update_avg_cost_on_purchase()`, /permission denied/)
 }
 
+console.log('0013 step 7 report RPCs, math, timezone & role guards')
+{
+  const id = (n) => `9d000000-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const devA = (await one(`select id from devices where code='A'`)).id
+  const catCoffee = (await one(`select id from categories where name='กาแฟ'`)).id
+  const cakeMenu = (await one(`select id from menu_items where name='ชีสเค้ก'`)).id
+  const modGroupMilk = (await one(`select id from modifier_groups where name='ชนิดนม'`)).id
+  const SI_R = id(1), M_SPEC = id(2), M_FREE = id(3), REC_R = id(4), MOD_R = id(5), ME_R = id(6)
+  const SH1 = id(11), SH2 = id(12)
+  const O_PAID = id(21), O_VOID = id(22), O_CANC = id(23), O_OTHER = id(24)
+  const L_SPEC = id(31), L_CAKE = id(32), L_FREE = id(33), L_VOID = id(34), L_V_CAKE = id(35), L_C_CAKE = id(36)
+  const OLM_R = id(41)
+  const P_CASH1 = id(51), P_PP1 = id(52), P_CASH2 = id(53), P_PP2 = id(54)
+  const S2 = '40000000-0000-0000-0000-000000000002'
+  const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`
+  let rptCmdSeq = 0
+  const runAt = (who, type, atIso, body) => `select run_command(${lit({
+    id: `8d000000-0000-0000-0000-${String(++rptCmdSeq).padStart(12, '0')}`,
+    type, store_id: s, device_id: devA, actor_id: U[who], created_at: atIso, ...body,
+  })})`
+
+  async function denied42501(name, who, q) {
+    try {
+      await as(who, q)
+      fail++; console.log('  FAIL', name, '=> was allowed')
+    } catch (e) {
+      if (e.code === '42501') { pass++; console.log('  ok  ', name, '=>', e.message) }
+      else { fail++; console.log('  FAIL', name, '=> wrong sqlstate', e.code, e.message) }
+    }
+  }
+
+  // Dedicated menu + recipe + modifier_effect + stock item for deterministic 0013 calculations
+  await ok('0013 setup stock item', 'owner', `insert into stock_items (id, store_id, name, unit, avg_cost) values ('${SI_R}','${s}','ผงเอสเปรสโซ่','g',1.0000)`)
+  await ok('0013 setup menus', 'owner', `insert into menu_items (id, store_id, category_id, name, kind, base_price) values
+      ('${M_SPEC}','${s}','${catCoffee}','เอสเปรสโซ่พิเศษ','made',60),
+      ('${M_FREE}','${s}',null,'น้ำฟรี','made',0)`)
+  await ok('0013 setup recipe', 'owner', `insert into recipes (id, store_id, menu_item_id, stock_item_id, qty) values ('${REC_R}','${s}','${M_SPEC}','${SI_R}',18)`)
+  await ok('0013 setup modifier', 'owner', `insert into modifiers (id, store_id, group_id, name, price_delta) values ('${MOD_R}','${s}','${modGroupMilk}','ช็อตเพิ่ม',10)`)
+  await ok('0013 setup modifier_effect', 'owner', `insert into modifier_effects (id, store_id, modifier_id, stock_item_id, qty) values ('${ME_R}','${s}','${MOD_R}','${SI_R}',5)`)
+
+  // Shifts: SH1 opens at 2026-06-14T18:00:00Z = 2026-06-15 01:00:00+07 (Bangkok timezone crossover)
+  // SH2 opens at clock_timestamp() (today) to test open shift without catching earlier fixture payments
+  await ok('0013 setup closed shift SH1', 'cashier', `insert into cash_shifts (id, store_id, opened_by, opened_at, opening_cash, closed_by, closed_at, counted_cash) values
+      ('${SH1}','${s}','${U.cashier}','2026-06-14T18:00:00Z',2000,'${U.owner}','2026-06-15T14:00:00Z',2115)`)
+  await ok('0013 setup open shift SH2', 'owner', `insert into cash_shifts (id, store_id, opened_by, opened_at, opening_cash, closed_by, closed_at, counted_cash) values
+      ('${SH2}','${s}','${U.owner}',clock_timestamp(),1000,null,null,null)`)
+  const todayBkk = (await one(`select (clock_timestamp() at time zone 'Asia/Bangkok')::date::text as d`)).d
+
+  // Orders + lines on 2026-06-15 Bangkok
+  await ok('0013 setup orders', 'cashier', `insert into orders (id, store_id, device_id, bill_no, channel, status, discount_total, total, opened_by, shift_id, opened_at) values
+      ('${O_PAID}','${s}','${devA}','RPT-0001','dine_in','open',0,0,'${U.server}','${SH1}','2026-06-15T03:00:00Z'),
+      ('${O_VOID}','${s}','${devA}','RPT-0002','takeaway','open',0,0,'${U.cashier}','${SH1}','2026-06-15T04:30:00Z'),
+      ('${O_CANC}','${s}','${devA}','RPT-0003','dine_in','open',0,0,'${U.cashier}','${SH1}','2026-06-15T06:30:00Z')`)
+  await ok('0013 setup order_lines', 'cashier', `insert into order_lines (id, store_id, order_id, menu_item_id, qty, unit_price, status, sent_at, created_at) values
+      ('${L_SPEC}','${s}','${O_PAID}','${M_SPEC}',2,70,'new',null,'2026-06-15T03:00:00Z'),
+      ('${L_CAKE}','${s}','${O_PAID}','${cakeMenu}',1,85,'served','2026-06-15T03:05:00Z','2026-06-15T03:00:00Z'),
+      ('${L_FREE}','${s}','${O_PAID}','${M_FREE}',1,0,'served','2026-06-15T03:05:00Z','2026-06-15T03:00:00Z'),
+      ('${L_VOID}','${s}','${O_PAID}','${M_SPEC}',1,60,'preparing','2026-06-15T03:05:00Z','2026-06-15T03:00:00Z'),
+      ('${L_V_CAKE}','${s}','${O_VOID}','${cakeMenu}',1,100,'served','2026-06-15T04:35:00Z','2026-06-15T04:30:00Z'),
+      ('${L_C_CAKE}','${s}','${O_CANC}','${cakeMenu}',1,85,'sent','2026-06-15T06:35:00Z','2026-06-15T06:30:00Z')`)
+  await ok('0013 setup order_line_modifiers', 'cashier', `insert into order_line_modifiers (id, store_id, order_line_id, modifier_id, price_delta) values
+      ('${OLM_R}','${s}','${L_SPEC}','${MOD_R}',10)`)
+  await ok('0013 send L_SPEC to kitchen', 'cashier', `update order_lines set status='sent', sent_at='2026-06-15T03:05:00Z' where id='${L_SPEC}'`)
+
+  await ok('0013 void_line preparing L_VOID', 'cashier', runAt('cashier', 'void_line', '2026-06-15T03:15:00Z', { order_id: O_PAID, order_line_id: L_VOID, reason: 'ทำหก' }))
+  await ok('0013 set_discount 25 on O_PAID', 'cashier', runAt('cashier', 'set_discount', '2026-06-15T03:20:00Z', { order_id: O_PAID, discount_total: 25, reason: 'ลูกค้าประจำ' }))
+  await ok('0013 pay_bill O_PAID (cash 120 + promptpay 80)', 'cashier', runAt('cashier', 'pay_bill', '2026-06-15T04:00:00Z', {
+    order_id: O_PAID, expected_total: 200,
+    payments: [{ id: P_CASH1, method: 'cash', amount: 120, tendered: 200 }, { id: P_PP1, method: 'promptpay', amount: 80, promptpay_ref: 'PP-101' }],
+  }))
+  await ok('0013 pay_bill O_VOID (cash 50 + promptpay 50)', 'cashier', runAt('cashier', 'pay_bill', '2026-06-15T05:00:00Z', {
+    order_id: O_VOID, expected_total: 100,
+    payments: [{ id: P_CASH2, method: 'cash', amount: 50, tendered: 50 }, { id: P_PP2, method: 'promptpay', amount: 50, promptpay_ref: 'PP-102' }],
+  }))
+  await ok('0013 void_bill O_VOID by owner', 'owner', runAt('owner', 'void_bill', '2026-06-15T06:00:00Z', {
+    order_id: O_VOID, reason: 'กดบิลผิด', promptpay_refund_method: 'promptpay',
+  }))
+  await ok('0013 cancel_bill O_CANC by cashier', 'cashier', runAt('cashier', 'cancel_bill', '2026-06-15T07:00:00Z', {
+    order_id: O_CANC, reason: 'ลูกค้ากลับ',
+  }))
+
+  // Stock movements + non-report shift_close audit_log on 2026-06-15
+  await ok('0013 stock movements', 'cashier', `insert into stock_movements (store_id, stock_item_id, type, qty, unit_cost, reason, created_by, created_at) values
+      ('${s}','${SI_R}','purchase',100,1.0000,'ซื้อเข้า','${U.cashier}','2026-06-15T02:00:00Z'),
+      ('${s}','${SI_R}','waste',-5,1.0000,'หก','${U.cashier}','2026-06-15T08:00:00Z'),
+      ('${s}','${SI_R}','stocktake',-3,null,'นับปิดร้าน','${U.cashier}','2026-06-15T12:00:00Z')`)
+  await ok('0013 shift_close audit_log', 'owner', `insert into audit_log (store_id, action, ref_table, ref_id, amount, reason, actor_id, created_at) values
+      ('${s}','shift_close','cash_shifts','${SH1}',-5,'ปิดกะ','${U.owner}','2026-06-15T14:00:00Z')`)
+
+  // Another store's bill on the same day must never leak into store s reports
+  await db.exec(`
+    insert into orders (id, store_id, bill_no, channel, status, total, opened_at)
+      values ('${O_OTHER}','${S2}','OTHER-1','dine_in','open',999,'2026-06-15T04:00:00Z');
+    insert into payments (store_id, order_id, method, amount, kind, created_at)
+      values ('${S2}','${O_OTHER}','promptpay',999,'payment','2026-06-15T04:10:00Z');
+    update orders set status = 'paid', closed_at = '2026-06-15T04:10:00Z' where id = '${O_OTHER}';
+  `)
+
+  // Verify exact figures across all 6 RPCs as owner
+  await eq('0013 report_sales_summary exact figures (excludes cancelled, nets void refunds)', 'owner',
+    `select sale_date || '/' || bill_count || '/' || gross_sales || '/' || discount_total || '/' || net_sales || '/' || cash_net || '/' || promptpay_net || '/' || void_refund_total
+     from report_sales_summary('2026-06-15', '2026-06-15')`,
+    '2026-06-15/1/325.00/25.00/200.00/120.00/80.00/100.00')
+
+  await eq('0013 report_promptpay_ledger newest-first with refunds & confirmed_by names', 'owner',
+    `select string_agg(bill_no || ':' || order_status || ':' || amount || ':' || coalesce(promptpay_ref, '-') || ':' || is_refund || ':' || received_by_name, ' | ' order by paid_at desc)
+     from report_promptpay_ledger('2026-06-15', '2026-06-15')`,
+    'RPT-0002:voided:-50.00:-:true:เจ้าของ | RPT-0002:voided:50.00:PP-102:false:แคชเชียร์ | RPT-0001:paid:80.00:PP-101:false:แคชเชียร์')
+
+  await eq('0013 report_shift_summary owner sees SH2 (open) + SH1 (Bangkok crossover + cash diff)', 'owner',
+    `select string_agg(shift_id::text || ':' || opened_by_name || ':' || coalesce(closed_by_name, 'OPEN') || ':' || opening_cash || ':' || cash_sales || ':' || cash_refunds || ':' || promptpay_net || ':' || expected_cash || ':' || coalesce(counted_cash::text, '-') || ':' || coalesce(cash_diff::text, '-') || ':' || bill_count, ' | ' order by opened_at desc)
+     from report_shift_summary('2026-06-15', '${todayBkk}') where shift_id in ('${SH1}','${SH2}')`,
+    `${SH2}:เจ้าของ:OPEN:1000.00:0.00:0.00:0.00:1000.00:-:-:0 | ${SH1}:แคชเชียร์:เจ้าของ:2000.00:170.00:50.00:80.00:2120.00:2115.00:-5.00:1`)
+
+  await eq('0013 report_menu_profit made+modifier, retail, 0-revenue guard', 'owner',
+    `select string_agg(menu_name || ':' || category_name || ':' || qty_sold || ':' || revenue || ':' || est_cost || ':' || gross_profit || ':' || margin_pct, ' | ' order by revenue desc, qty_sold desc, menu_name asc)
+     from report_menu_profit('2026-06-15', '2026-06-15')`,
+    'เอสเปรสโซ่พิเศษ:กาแฟ:2:140.00:46.00:94.00:67.1 | ชีสเค้ก:เบเกอรี่:1:85.00:35.00:50.00:58.8 | น้ำฟรี:ไม่มีหมวดหมู่:1:0.00:0.00:0.00:0.0')
+
+  await eq('0013 report_stock_valuation current qty, waste & stocktake in range', 'owner',
+    `select current_qty || '/' || avg_cost || '/' || stock_value || '/' || waste_qty || '/' || waste_value || '/' || stocktake_diff_qty || '/' || stocktake_diff_value
+     from report_stock_valuation('2026-06-15', '2026-06-15') where stock_item_id = '${SI_R}'`,
+    '92.000/1.0000/92.00/5.000/5.00/-3.000/-3.00')
+
+  await eq('0013 report_staff_audit filters void/cancel/discount newest-first (excludes shift_close)', 'owner',
+    `select string_agg(action || ':' || actor_name || ':' || coalesce(amount::text, '-') || ':' || reason, ' | ' order by created_at desc)
+     from report_staff_audit('2026-06-15', '2026-06-15')`,
+    'cancel_bill:แคชเชียร์:85.00:ลูกค้ากลับ | void_bill:เจ้าของ:100.00:กดบิลผิด | discount:แคชเชียร์:25.00:ลูกค้าประจำ | void_line:แคชเชียร์:60.00:ทำหก')
+
+  // Role guards: cashier allowed ONLY on report_shift_summary, denied 42501 on all 5 others
+  await eq('0013 cashier CAN call report_shift_summary', 'cashier',
+    `select count(*)::int from report_shift_summary('2026-06-15', '${todayBkk}') where shift_id in ('${SH1}','${SH2}')`, 2)
+  await denied42501('0013 cashier denied (42501) on report_sales_summary', 'cashier', `select * from report_sales_summary('2026-06-15', '2026-06-15')`)
+  await denied42501('0013 cashier denied (42501) on report_promptpay_ledger', 'cashier', `select * from report_promptpay_ledger('2026-06-15', '2026-06-15')`)
+  await denied42501('0013 cashier denied (42501) on report_menu_profit', 'cashier', `select * from report_menu_profit('2026-06-15', '2026-06-15')`)
+  await denied42501('0013 cashier denied (42501) on report_stock_valuation', 'cashier', `select * from report_stock_valuation('2026-06-15', '2026-06-15')`)
+  await denied42501('0013 cashier denied (42501) on report_staff_audit', 'cashier', `select * from report_staff_audit('2026-06-15', '2026-06-15')`)
+
+  // server denied 42501 on ALL 6 RPCs
+  for (const fn of [
+    `report_sales_summary('2026-06-15', '2026-06-15')`,
+    `report_promptpay_ledger('2026-06-15', '2026-06-15')`,
+    `report_shift_summary('2026-06-15', '2026-06-16')`,
+    `report_menu_profit('2026-06-15', '2026-06-15')`,
+    `report_stock_valuation('2026-06-15', '2026-06-15')`,
+    `report_staff_audit('2026-06-15', '2026-06-15')`,
+  ]) {
+    await denied42501(`0013 server denied (42501) on ${fn.split('(')[0]}`, 'server', `select * from ${fn}`)
+  }
+
+  // Date range > 366 days guard (SQLSTATE 22023) on all 6 RPCs + 366-day boundary allowed
+  async function refused22023(name, who, q) {
+    try {
+      await as(who, q)
+      fail++; console.log('  FAIL', name, '=> was allowed')
+    } catch (e) {
+      if (e.code === '22023' && /366 days/.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) }
+      else { fail++; console.log('  FAIL', name, '=> wrong sqlstate/msg', e.code, e.message) }
+    }
+  }
+  for (const fn of [
+    'report_sales_summary',
+    'report_promptpay_ledger',
+    'report_shift_summary',
+    'report_menu_profit',
+    'report_stock_valuation',
+    'report_staff_audit',
+  ]) {
+    await refused22023(`0013 ${fn} rejects range > 366 days (22023)`, 'owner', `select * from ${fn}('2025-06-13', '2026-06-15')`)
+  }
+  await ok('0013 report_sales_summary allows exact 366-day range', 'owner', `select * from report_sales_summary('2024-01-01', '2025-01-01')`)
+
+  // TS/SQL formula parity: compare SQL RPC outputs against reports.ts satang formulas over the same PGlite rows
+  {
+    const toSatang = (v) => Math.round(Number(v ?? 0) * 100)
+    const toBkkDate = (iso) => new Date(Date.parse(iso) + 7 * 3600 * 1000).toISOString().slice(0, 10)
+    const inDay = (iso) => toBkkDate(iso) === '2026-06-15'
+
+    const rawOrders = (await db.query(`select id, status::text as status, discount_total, opened_at, closed_at, shift_id, deleted_at from orders where store_id = '${s}'`)).rows
+    const rawPayments = (await db.query(`select id, order_id, method::text as method, kind, amount, created_at from payments where store_id = '${s}'`)).rows
+    const rawShifts = (await db.query(`select id, opened_at, closed_at, opening_cash, counted_cash, deleted_at from cash_shifts where store_id = '${s}'`)).rows
+    const rawLines = (await db.query(`select id, order_id, menu_item_id, variant_id, qty, unit_price, status::text as status, deleted_at from order_lines where store_id = '${s}'`)).rows
+    const rawLineMods = (await db.query(`select order_line_id, modifier_id, deleted_at from order_line_modifiers where store_id = '${s}'`)).rows
+    const rawMenus = (await db.query(`select id, name, kind::text as kind, retail_stock_item_id from menu_items where store_id = '${s}'`)).rows
+    const rawRecipes = (await db.query(`select menu_item_id, variant_id, stock_item_id, qty, deleted_at from recipes where store_id = '${s}'`)).rows
+    const rawModEff = (await db.query(`select modifier_id, stock_item_id, qty, deleted_at from modifier_effects where store_id = '${s}'`)).rows
+    const rawStock = (await db.query(`select id, avg_cost from stock_items where store_id = '${s}'`)).rows
+
+    // 1) Sales summary parity
+    const scopedOrders = new Map()
+    let jsBillCount = 0, jsDiscount = 0, jsPayTotal = 0, jsCashNet = 0, jsPpNet = 0, jsRefundTotal = 0
+    for (const o of rawOrders) {
+      if (o.deleted_at || (o.status !== 'paid' && o.status !== 'voided')) continue
+      scopedOrders.set(o.id, o)
+      if (!inDay(o.closed_at ?? o.opened_at)) continue
+      if (o.status === 'paid') jsBillCount += 1
+      jsDiscount += toSatang(o.discount_total)
+    }
+    for (const p of rawPayments) {
+      if (!scopedOrders.has(p.order_id) || !inDay(p.created_at)) continue
+      const amt = toSatang(p.amount)
+      if (p.kind === 'refund') jsRefundTotal += -amt
+      else jsPayTotal += amt
+      if (p.method === 'cash') jsCashNet += amt
+      else if (p.method === 'promptpay') jsPpNet += amt
+    }
+    const sqlSales = (await as('owner', `select * from report_sales_summary('2026-06-15', '2026-06-15')`)).rows[0]
+    const salesMatch = Number(sqlSales.bill_count) === jsBillCount
+      && toSatang(sqlSales.gross_sales) === jsPayTotal + jsDiscount
+      && toSatang(sqlSales.discount_total) === jsDiscount
+      && toSatang(sqlSales.net_sales) === jsCashNet + jsPpNet
+      && toSatang(sqlSales.cash_net) === jsCashNet
+      && toSatang(sqlSales.promptpay_net) === jsPpNet
+      && toSatang(sqlSales.void_refund_total) === jsRefundTotal
+    if (salesMatch) { pass++; console.log('  ok   0013 TS/SQL parity: report_sales_summary matches reports.ts satang formula') }
+    else { fail++; console.log('  FAIL 0013 TS/SQL parity: report_sales_summary mismatch', sqlSales) }
+
+    // 2) Shift summary parity (SH1)
+    const sh1 = rawShifts.find((x) => x.id === SH1)
+    const sh1Start = Date.parse(sh1.opened_at), sh1End = Date.parse(sh1.closed_at)
+    const orderById = new Map(rawOrders.filter((o) => !o.deleted_at).map((o) => [o.id, o]))
+    let shCashSales = 0, shCashRefunds = 0, shPpNet = 0
+    const shPaidOrders = new Set(rawOrders.filter((o) => !o.deleted_at && o.status === 'paid' && o.shift_id === SH1).map((o) => o.id))
+    for (const p of rawPayments) {
+      const o = orderById.get(p.order_id)
+      if (!o) continue
+      const t = Date.parse(p.created_at)
+      const inWin = t >= sh1Start && t <= sh1End
+      const match = p.kind === 'refund' ? inWin : (o.shift_id === SH1 || (o.shift_id === null && inWin))
+      if (!match) continue
+      const amt = toSatang(p.amount)
+      if (p.method === 'cash' && p.kind === 'payment') shCashSales += amt
+      if (p.method === 'cash' && p.kind === 'refund') shCashRefunds += -amt
+      if (p.method === 'promptpay') shPpNet += amt
+      if (p.kind === 'payment' && o.status === 'paid') shPaidOrders.add(o.id)
+    }
+    const shExpected = toSatang(sh1.opening_cash) + shCashSales - shCashRefunds
+    const shDiff = toSatang(sh1.counted_cash) - shExpected
+    const sqlShift = (await as('owner', `select * from report_shift_summary('2026-06-15', '2026-06-15') where shift_id = '${SH1}'`)).rows[0]
+    const shiftMatch = toSatang(sqlShift.opening_cash) === toSatang(sh1.opening_cash)
+      && toSatang(sqlShift.cash_sales) === shCashSales
+      && toSatang(sqlShift.cash_refunds) === shCashRefunds
+      && toSatang(sqlShift.promptpay_net) === shPpNet
+      && toSatang(sqlShift.expected_cash) === shExpected
+      && toSatang(sqlShift.counted_cash) === toSatang(sh1.counted_cash)
+      && toSatang(sqlShift.cash_diff) === shDiff
+      && Number(sqlShift.bill_count) === shPaidOrders.size
+    if (shiftMatch) { pass++; console.log('  ok   0013 TS/SQL parity: report_shift_summary matches reports.ts satang formula') }
+    else { fail++; console.log('  FAIL 0013 TS/SQL parity: report_shift_summary mismatch', sqlShift) }
+
+    // 3) Menu profit parity
+    const menuById = new Map(rawMenus.map((m) => [m.id, m]))
+    const costByStock = new Map(rawStock.map((st) => [st.id, Math.round(Number(st.avg_cost) * 10000)])) // scaled 1e4
+    const paidOrderIds = new Set(rawOrders.filter((o) => !o.deleted_at && o.status === 'paid' && inDay(o.closed_at ?? o.opened_at)).map((o) => o.id))
+    const modsByLine = new Map()
+    for (const lm of rawLineMods) {
+      if (lm.deleted_at) continue
+      const arr = modsByLine.get(lm.order_line_id) ?? []
+      arr.push(lm.modifier_id)
+      modsByLine.set(lm.order_line_id, arr)
+    }
+    const jsMenuAgg = new Map()
+    for (const l of rawLines) {
+      if (l.deleted_at || l.status === 'voided' || !paidOrderIds.has(l.order_id)) continue
+      const mi = menuById.get(l.menu_item_id)
+      if (!mi) continue
+      const cur = jsMenuAgg.get(mi.id) ?? { qty: 0, rev: 0, costScaled: 0n }
+      const q = Number(l.qty)
+      cur.qty += q
+      cur.rev += Math.round(q * Number(l.unit_price) * 100)
+      const ing = new Map()
+      if (mi.kind === 'retail' && mi.retail_stock_item_id) {
+        ing.set(mi.retail_stock_item_id, (ing.get(mi.retail_stock_item_id) ?? 0) + q)
+      } else if (mi.kind === 'made') {
+        for (const r of rawRecipes) {
+          if (r.deleted_at || r.menu_item_id !== mi.id) continue
+          if (r.variant_id !== null && r.variant_id !== l.variant_id) continue
+          ing.set(r.stock_item_id, (ing.get(r.stock_item_id) ?? 0) + q * Number(r.qty))
+        }
+        for (const modId of modsByLine.get(l.id) ?? []) {
+          for (const me of rawModEff) {
+            if (me.deleted_at || me.modifier_id !== modId) continue
+            ing.set(me.stock_item_id, (ing.get(me.stock_item_id) ?? 0) + q * Number(me.qty))
+          }
+        }
+      }
+      for (const [sid, netQty] of ing) {
+        if (netQty <= 0) continue
+        const qty1e3 = BigInt(Math.round(netQty * 1000))
+        const cost1e4 = BigInt(costByStock.get(sid) ?? 0)
+        cur.costScaled += qty1e3 * cost1e4
+      }
+      jsMenuAgg.set(mi.id, cur)
+    }
+    const sqlMenus = (await as('owner', `select * from report_menu_profit('2026-06-15', '2026-06-15')`)).rows
+    const menuMatch = sqlMenus.length === jsMenuAgg.size && sqlMenus.every((row) => {
+      const js = jsMenuAgg.get(row.menu_item_id)
+      if (!js) return false
+      const estCost = Number((js.costScaled + 50_000n) / 100_000n)
+      const gp = js.rev - estCost
+      const margin = js.rev <= 0 ? 0 : Math.round((gp / js.rev) * 1000) / 10
+      return Number(row.qty_sold) === js.qty
+        && toSatang(row.revenue) === js.rev
+        && toSatang(row.est_cost) === estCost
+        && toSatang(row.gross_profit) === gp
+        && Number(row.margin_pct) === margin
+    })
+    if (menuMatch) { pass++; console.log('  ok   0013 TS/SQL parity: report_menu_profit matches reports.ts satang formula') }
+    else { fail++; console.log('  FAIL 0013 TS/SQL parity: report_menu_profit mismatch', sqlMenus) }
+  }
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
-for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads stores', 'select kds_config, expiry_alert_days from stores'], ['anon reads print_jobs', 'select * from print_jobs'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()'], ['anon calls update_avg_cost_on_purchase', 'select update_avg_cost_on_purchase()']]) {
+for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads stores', 'select kds_config, expiry_alert_days from stores'], ['anon reads print_jobs', 'select * from print_jobs'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()'], ['anon calls update_avg_cost_on_purchase', 'select update_avg_cost_on_purchase()'], ['anon calls report_sales_summary', `select * from report_sales_summary('2026-06-15','2026-06-15')`], ['anon calls report_promptpay_ledger', `select * from report_promptpay_ledger('2026-06-15','2026-06-15')`], ['anon calls report_shift_summary', `select * from report_shift_summary('2026-06-15','2026-06-15')`], ['anon calls report_menu_profit', `select * from report_menu_profit('2026-06-15','2026-06-15')`], ['anon calls report_stock_valuation', `select * from report_stock_valuation('2026-06-15','2026-06-15')`], ['anon calls report_staff_audit', `select * from report_staff_audit('2026-06-15','2026-06-15')`]]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
@@ -1138,7 +1450,16 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0012, 0011, 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+console.log('rollbacks: 0013, 0012, 0011, 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+try { await db.exec(sql('docs/rollback/0013_reports.down.sql')); pass++; console.log('  ok   0013 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0013 rollback runs =>', e.message) }
+await eq('0013 all 6 report RPCs gone', null,
+  `select (to_regprocedure('public.report_sales_summary(date,date)') is null
+    and to_regprocedure('public.report_promptpay_ledger(date,date)') is null
+    and to_regprocedure('public.report_shift_summary(date,date)') is null
+    and to_regprocedure('public.report_menu_profit(date,date)') is null
+    and to_regprocedure('public.report_stock_valuation(date,date)') is null
+    and to_regprocedure('public.report_staff_audit(date,date)') is null)::text`, 'true')
 try { await db.exec(sql('docs/rollback/0012_stock_ops.down.sql')); pass++; console.log('  ok   0012 rollback runs') }
 catch (e) { fail++; console.log('  FAIL 0012 rollback runs =>', e.message) }
 await eq('0012 column, trigger, function, and constraints gone', null,
