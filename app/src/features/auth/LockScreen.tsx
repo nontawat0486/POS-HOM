@@ -4,7 +4,8 @@ import { Icon } from '../../components/Icon'
 import { PinPad } from '../../components/PinPad'
 import type { LocalUser } from '../../db/schema'
 import { session } from '../../core'
-import { ROLE_LABEL, UserError, setPin, unlock } from './authService'
+import { ROLE_LABEL, UserError, removeUserFromDevice, setPin, unlock } from './authService'
+import { ConfirmDialog } from '../menu/ConfirmDialog'
 
 interface Props {
   users: LocalUser[]
@@ -24,6 +25,11 @@ export function LockScreen({ users, onAddUser }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
   const [waitLeft, setWaitLeft] = useState(0)
+  const [managing, setManaging] = useState(false)
+  const [removeTarget, setRemoveTarget] = useState<LocalUser | null>(null)
+  const [manageBusy, setManageBusy] = useState(false)
+  const [manageError, setManageError] = useState<string | null>(null)
+  const [manageNotice, setManageNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (waitLeft <= 0) return
@@ -37,27 +43,121 @@ export function LockScreen({ users, onAddUser }: Props) {
     setError(null)
   }
 
+  async function handleRemoveUser(target: LocalUser) {
+    setManageBusy(true)
+    setManageError(null)
+    setManageNotice(null)
+    try {
+      await removeUserFromDevice(target.user_id)
+      setRemoveTarget(null)
+      setManageNotice(`นำ ${target.display_name} ออกจากเครื่องนี้แล้ว`)
+    } catch (e) {
+      setRemoveTarget(null)
+      setManageError(e instanceof UserError ? e.message : 'นำผู้ใช้ออกจากเครื่องไม่สำเร็จ')
+    } finally {
+      setManageBusy(false)
+    }
+  }
+
   if (!picked) {
     return (
       <div className="stack">
         <Logo width={240} />
         <div className="card wide t-center">
-          <h1>ใครกำลังใช้เครื่อง</h1>
-          <p className="muted">แตะชื่อของคุณ</p>
+          <h1>{managing ? 'จัดการผู้ใช้บนเครื่องนี้' : 'ใครกำลังใช้เครื่อง'}</h1>
+          <p className="muted">
+            {managing
+              ? 'แตะ “นำออกจากเครื่อง” เพื่อเอาชื่อผู้ใช้ออกจากแท็บเล็ตนี้ (ไม่ลบบัญชีในร้าน)'
+              : 'แตะชื่อของคุณ'}
+          </p>
+          {managing && manageNotice && (
+            <p className="notice" role="status">
+              <Icon name="check" />
+              {manageNotice}
+            </p>
+          )}
+          {managing && manageError && (
+            <p className="error" role="alert">
+              <Icon name="alert" />
+              {manageError}
+            </p>
+          )}
           <div className="user-grid">
-            {users.map((u) => (
-              <button key={u.user_id} type="button" className="user-tile" onClick={() => setPicked(u)}>
-                <Avatar name={u.display_name} />
-                <span className="user-name">{u.display_name}</span>
-                <RoleChip role={u.role} />
-              </button>
-            ))}
+            {users.map((u) =>
+              managing ? (
+                <div key={u.user_id} className="user-tile user-tile-manage">
+                  <Avatar name={u.display_name} />
+                  <span className="user-name">{u.display_name}</span>
+                  <RoleChip role={u.role} />
+                  <button
+                    type="button"
+                    className="btn btn-danger-outline"
+                    disabled={manageBusy}
+                    onClick={() => {
+                      setManageError(null)
+                      setRemoveTarget(u)
+                    }}
+                  >
+                    <Icon name="trash" />
+                    นำออกจากเครื่อง
+                  </button>
+                </div>
+              ) : (
+                <button key={u.user_id} type="button" className="user-tile" onClick={() => setPicked(u)}>
+                  <Avatar name={u.display_name} />
+                  <span className="user-name">{u.display_name}</span>
+                  <RoleChip role={u.role} />
+                </button>
+              ),
+            )}
           </div>
-          <button type="button" className="btn btn-link" onClick={onAddUser}>
-            <Icon name="plus" />
-            เพิ่มผู้ใช้ในเครื่องนี้
-          </button>
+          {managing ? (
+            <div className="row lock-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={manageBusy}
+                onClick={() => {
+                  setManaging(false)
+                  setManageError(null)
+                  setManageNotice(null)
+                }}
+              >
+                <Icon name="check" />
+                เสร็จสิ้น
+              </button>
+            </div>
+          ) : (
+            <div className="row lock-actions">
+              <button type="button" className="btn btn-link" onClick={onAddUser}>
+                <Icon name="plus" />
+                เพิ่มผู้ใช้ในเครื่องนี้
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => {
+                  setManaging(true)
+                  setManageError(null)
+                  setManageNotice(null)
+                }}
+              >
+                <Icon name="users" />
+                จัดการผู้ใช้บนเครื่องนี้
+              </button>
+            </div>
+          )}
         </div>
+        {removeTarget && (
+          <ConfirmDialog
+            title={`นำ ${removeTarget.display_name} ออกจากเครื่อง?`}
+            body="จะต้องใช้ชื่อผู้ใช้และรหัสผ่านเข้าสู่ระบบใหม่หากต้องการกลับมาใช้เครื่องนี้"
+            confirmLabel="ยืนยันนำออกจากเครื่อง"
+            busy={manageBusy}
+            onCancel={() => setRemoveTarget(null)}
+            onConfirm={() => void handleRemoveUser(removeTarget)}
+          />
+        )}
       </div>
     )
   }

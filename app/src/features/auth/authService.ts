@@ -93,6 +93,9 @@ export async function hasPin(userId: string): Promise<boolean> {
 }
 
 export async function setPin(userId: string, newPin: string, oldPin?: string): Promise<void> {
+  if (oldPin !== undefined && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new UserError('ต้องออนไลน์เพื่อเปลี่ยน PIN')
+  }
   const { error } = await clientFor(userId).rpc('set_my_pin', { p_new: newPin, p_old: oldPin ?? null })
   if (error) fail(error, 'ตั้ง PIN ไม่สำเร็จ')
   await cachePin(userId, newPin)
@@ -166,7 +169,7 @@ async function dropSession(userId: string): Promise<void> {
 /** Remove a user from this tablet. Refused while they still have unsent changes. */
 export async function removeUserFromDevice(userId: string): Promise<void> {
   const waiting = await db.outbox.filter((e) => e.actor_id === userId).count()
-  if (waiting > 0) throw new UserError(`ยังมี ${waiting} รายการของผู้ใช้นี้ที่ยังไม่ได้ส่ง รอให้ซิงก์เสร็จก่อน`)
+  if (waiting > 0) throw new UserError(`ยังมี ${waiting} รายการของผู้ใช้นี้ที่ยังไม่ได้ส่ง รอให้ส่งข้อมูลเสร็จก่อน`)
   await dropSession(userId)
   await db.local_users.delete(userId)
   if (session.get() === userId) session.set(null)
@@ -276,6 +279,35 @@ export async function resetStaffPin(userId: string): Promise<void> {
   if (error) fail(error, 'รีเซ็ต PIN ไม่สำเร็จ')
   // Drop the cached copy here too, otherwise the old PIN would still unlock this tablet
   await db.local_users.update(userId, { pin_salt: null, pin_hash: null })
+}
+
+/** Deactivate or reactivate a staff account (owner only, online only). */
+export async function setStaffActive(userId: string, active: boolean): Promise<void> {
+  const me = requireActive()
+  if (!active && userId === me) {
+    throw new UserError('ไม่สามารถปิดการใช้งานบัญชีของตัวเองได้')
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new UserError('ต้องออนไลน์เพื่อเปลี่ยนสถานะพนักงาน')
+  }
+  const { data, error } = await clientFor(me)
+    .from('profiles')
+    .update({ active })
+    .eq('user_id', userId)
+    .select('user_id')
+  if (error) fail(error, active ? 'เปิดใช้งานพนักงานไม่สำเร็จ' : 'ปิดการใช้งานพนักงานไม่สำเร็จ')
+  if (!data || data.length === 0) {
+    throw new UserError('ไม่มีสิทธิ์หรือไม่พบข้อมูลพนักงาน')
+  }
+  await db.profiles.update(userId, { active })
+  if (!active) {
+    const waiting = await db.outbox.filter((e) => e.actor_id === userId).count()
+    if (waiting === 0) {
+      await dropSession(userId)
+      await db.local_users.delete(userId)
+    }
+  }
+  engine.kick()
 }
 
 function requireActive(): string {

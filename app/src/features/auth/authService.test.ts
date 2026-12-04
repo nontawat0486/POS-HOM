@@ -1,12 +1,14 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, engine, session } from '../../core'
-import { UserError, createStaff, signIn, validateCreateStaffInput } from './authService'
+import { UserError, createStaff, removeUserFromDevice, setPin, setStaffActive, signIn, validateCreateStaffInput } from './authService'
 
 const mockSignInWithPassword = vi.fn()
 const mockSetSession = vi.fn()
 const mockMaybeSingle = vi.fn()
 const mockInvoke = vi.fn()
+const mockUpdateSelect = vi.fn()
+const mockRpc = vi.fn()
 
 vi.mock('./clients', () => ({
   isConfigured: true,
@@ -27,7 +29,13 @@ vi.mock('./clients', () => ({
           maybeSingle: mockMaybeSingle,
         }),
       }),
+      update: (patch: unknown) => ({
+        eq: (col: string, val: string) => ({
+          select: (cols: string) => mockUpdateSelect(patch, col, val, cols),
+        }),
+      }),
     }),
+    rpc: mockRpc,
     functions: {
       invoke: mockInvoke,
     },
@@ -40,11 +48,13 @@ describe('authService username login & createStaff', () => {
     session.set(null)
     await db.local_users.clear()
     await db.profiles.clear()
+    await db.outbox.clear()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks()
     session.set(null)
+    await db.outbox.clear()
   })
 
   it('signs in with username mapped to @homprippri.local and preserves email when @ is present', async () => {
@@ -230,5 +240,143 @@ describe('authService username login & createStaff', () => {
       password: 'password123',
     })
     expect(signed.profile?.username).toBe('noi')
+  })
+})
+
+describe('authService self-PIN, staff active toggle, and device user removal', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    session.set(null)
+    await db.local_users.clear()
+    await db.profiles.clear()
+    await db.outbox.clear()
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    session.set(null)
+    await db.local_users.clear()
+    await db.profiles.clear()
+    await db.outbox.clear()
+  })
+
+  it('changes own PIN with oldPin and maps wrong current PIN error to Thai', async () => {
+    await db.local_users.put({
+      user_id: 'u1',
+      store_id: 's1',
+      display_name: 'สมชาย',
+      role: 'owner',
+      pin_salt: null,
+      pin_hash: null,
+    })
+
+    mockRpc.mockResolvedValueOnce({ error: { message: 'current PIN is wrong' } })
+    await expect(setPin('u1', '5678', '0000')).rejects.toThrow(new UserError('PIN เดิมไม่ถูกต้อง'))
+
+    mockRpc.mockResolvedValueOnce({ error: null })
+    await setPin('u1', '5678', '1234')
+    expect(mockRpc).toHaveBeenLastCalledWith('set_my_pin', { p_new: '5678', p_old: '1234' })
+    const updated = await db.local_users.get('u1')
+    expect(updated?.pin_hash).toBeTruthy()
+    expect(updated?.pin_salt).toBeTruthy()
+  })
+
+  it('deactivates staff, removes local_users when safe, keeps local_users when outbox pending, and refuses self-deactivation', async () => {
+    session.set('owner-1')
+    const kickSpy = vi.spyOn(engine, 'kick').mockImplementation(() => {})
+
+    await expect(setStaffActive('owner-1', false)).rejects.toThrow(
+      new UserError('ไม่สามารถปิดการใช้งานบัญชีของตัวเองได้'),
+    )
+
+    await db.profiles.put({
+      user_id: 'staff-1',
+      store_id: 's1',
+      display_name: 'น้อย',
+      username: 'noi',
+      first_name: 'น้อย',
+      last_name: 'สุขใจ',
+      role: 'cashier',
+      active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    })
+    await db.local_users.put({
+      user_id: 'staff-1',
+      store_id: 's1',
+      display_name: 'น้อย',
+      role: 'cashier',
+      pin_salt: 's',
+      pin_hash: 'h',
+    })
+
+    // No unsent outbox entries -> removes from local_users and marks profile inactive
+    mockUpdateSelect.mockResolvedValueOnce({ data: [{ user_id: 'staff-1' }], error: null })
+    await setStaffActive('staff-1', false)
+    expect(mockUpdateSelect).toHaveBeenLastCalledWith({ active: false }, 'user_id', 'staff-1', 'user_id')
+    expect((await db.profiles.get('staff-1'))?.active).toBe(false)
+    expect(await db.local_users.get('staff-1')).toBeUndefined()
+    expect(kickSpy).toHaveBeenCalledTimes(1)
+
+    // Reactivate
+    mockUpdateSelect.mockResolvedValueOnce({ data: [{ user_id: 'staff-1' }], error: null })
+    await setStaffActive('staff-1', true)
+    expect((await db.profiles.get('staff-1'))?.active).toBe(true)
+
+    // Deactivate while staff-1 has unsent outbox entry -> marks profile inactive, keeps local_users
+    await db.local_users.put({
+      user_id: 'staff-1',
+      store_id: 's1',
+      display_name: 'น้อย',
+      role: 'cashier',
+      pin_salt: 's',
+      pin_hash: 'h',
+    })
+    await db.outbox.add({
+      table: 'orders',
+      key: 'o1',
+      op: 'upsert',
+      row: { id: 'o1' },
+      actor_id: 'staff-1',
+      created_at: '',
+      tries: 0,
+      status: 'pending',
+      next_try_at: 0,
+    })
+    mockUpdateSelect.mockResolvedValueOnce({ data: [{ user_id: 'staff-1' }], error: null })
+    await setStaffActive('staff-1', false)
+    expect((await db.profiles.get('staff-1'))?.active).toBe(false)
+    expect(await db.local_users.get('staff-1')).toBeTruthy()
+  })
+
+  it('removes user from device only when they have no unsent outbox items', async () => {
+    await db.local_users.put({
+      user_id: 'u-srv',
+      store_id: 's1',
+      display_name: 'สมศรี',
+      role: 'server',
+      pin_salt: 's',
+      pin_hash: 'h',
+    })
+    const seq = await db.outbox.add({
+      table: 'orders',
+      key: 'o9',
+      op: 'upsert',
+      row: { id: 'o9' },
+      actor_id: 'u-srv',
+      created_at: '',
+      tries: 0,
+      status: 'pending',
+      next_try_at: 0,
+    })
+
+    await expect(removeUserFromDevice('u-srv')).rejects.toThrow(
+      new UserError('ยังมี 1 รายการของผู้ใช้นี้ที่ยังไม่ได้ส่ง รอให้ส่งข้อมูลเสร็จก่อน'),
+    )
+    expect(await db.local_users.get('u-srv')).toBeTruthy()
+
+    await db.outbox.delete(seq)
+    await removeUserFromDevice('u-srv')
+    expect(await db.local_users.get('u-srv')).toBeUndefined()
   })
 })

@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
-import { engine } from './core'
+import { db, engine } from './core'
 import { Icon, type IconName } from './components/Icon'
 import { StatusBar } from './components/StatusBar'
 import type { DeviceInfo, LocalUser } from './db/schema'
+import { ChangePinDialog } from './features/auth/ChangePinDialog'
 import { DeviceSetup } from './features/auth/DeviceSetup'
 import { LockScreen } from './features/auth/LockScreen'
 import { LoginFlow } from './features/auth/LoginFlow'
-import { getDevice } from './features/auth/authService'
+import { getDevice, lock } from './features/auth/authService'
 import { isConfigured } from './features/auth/clients'
 import { StaffPage } from './features/staff/StaffPage'
 import { KdsPage } from './features/kds/KdsPage'
@@ -19,6 +20,16 @@ import { ReportsPage } from './features/reports/ReportsPage'
 import { StockPage } from './features/stock/StockPage'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
 import { useActiveUser, useActiveUserId, useDeviceUsers } from './hooks'
+import {
+  IDLE_LOCK_META_KEY,
+  IDLE_LOCK_OPTIONS,
+  formatIdleLockLabel,
+  formatIdleLockOption,
+  normalizeIdleLockMinutes,
+  setIdleLockMinutes,
+  useIdleLock,
+  type IdleLockMinutes,
+} from './lib/idleLock'
 
 export function App() {
   if (!isConfigured) {
@@ -104,7 +115,12 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
   const [editingMenu, setEditingMenu] = useState(false)
   const [reviewTab, setReviewTab] = useState<ReviewTab>('conflicts')
+  const [showChangePin, setShowChangePin] = useState(false)
+  const [showIdleSetting, setShowIdleSetting] = useState(false)
+  const [homeNotice, setHomeNotice] = useState<string | null>(null)
   const review = useReviewCounts()
+  const idleMinutesRaw = useLiveQuery(async () => (await db.meta.get(IDLE_LOCK_META_KEY))?.value, [])
+  const idleMinutes = normalizeIdleLockMinutes(idleMinutesRaw)
   // Role checks here only hide buttons; the database enforces the real rules
   const isOwner = user.role === 'owner'
   const isManager = isOwner || user.role === 'cashier'
@@ -113,18 +129,33 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const blocked = (!isOwner && ownerOnly) || (!isManager && managerOnly)
   const activePage: Page = blocked ? 'home' : page
 
+  // Auto-lock on inactivity; paused on KDS so kitchen/bar tablets stay unlocked while reading orders
+  useIdleLock({ minutes: idleMinutes, disabled: activePage === 'kds', onLock: lock })
+
   useEffect(() => {
     if (blocked) setPage('home')
   }, [blocked])
 
   useEffect(() => {
     if (activePage !== 'menu') setEditingMenu(false)
+    if (activePage !== 'home') {
+      setShowChangePin(false)
+      setShowIdleSetting(false)
+      setHomeNotice(null)
+    }
   }, [activePage])
 
   // Opens the tab that has something; conflicts first when both do (spec 3.1)
   function openReview() {
     setReviewTab(review.conflictBills > 0 || review.failedGroups === 0 ? 'conflicts' : 'failed')
     setPage('review')
+  }
+
+  async function selectIdleMinutes(minutes: IdleLockMinutes) {
+    if (!isManager) return
+    await setIdleLockMinutes(db, minutes)
+    setShowIdleSetting(false)
+    setHomeNotice(minutes === 0 ? 'ปิดการล็อกอัตโนมัติแล้ว' : `ตั้งล็อกอัตโนมัติเป็น ${minutes} นาทีแล้ว`)
   }
 
   return (
@@ -184,7 +215,62 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
               )}
               <Tile icon="upload" label="สถานะการส่งข้อมูล" note="ดูรายการที่ยังไม่ส่ง" onClick={() => setPage('sync')} />
             </div>
+            {homeNotice && (
+              <p className="notice home-notice" role="status">
+                <Icon name="check" />
+                {homeNotice}
+              </p>
+            )}
+            <div className="panel home-tools">
+              <div className="home-tools-info">
+                <Icon name="settings" />
+                <span>ตั้งค่าบัญชีและเครื่องนี้</span>
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setHomeNotice(null)
+                    setShowChangePin(true)
+                  }}
+                >
+                  <Icon name="key" />
+                  เปลี่ยน PIN
+                </button>
+                {isManager && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setHomeNotice(null)
+                      setShowIdleSetting(true)
+                    }}
+                  >
+                    <Icon name="clock" />
+                    {formatIdleLockLabel(idleMinutes)}
+                  </button>
+                )}
+              </div>
+            </div>
           </section>
+        )}
+        {showChangePin && (
+          <ChangePinDialog
+            user={user}
+            onClose={() => setShowChangePin(false)}
+            onSuccess={(msg) => {
+              setShowChangePin(false)
+              setHomeNotice(msg)
+            }}
+          />
+        )}
+        {isManager && showIdleSetting && (
+          <IdleLockDialog
+            current={idleMinutes}
+            onSelect={(m) => void selectIdleMinutes(m)}
+            onClose={() => setShowIdleSetting(false)}
+          />
         )}
         {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
         {activePage === 'kds' && <KdsPage user={user} onBackHome={() => setPage('home')} />}
@@ -234,6 +320,55 @@ function Tile({
         <span className="tile-note">{note}</span>
       )}
     </button>
+  )
+}
+
+function IdleLockDialog({
+  current,
+  onSelect,
+  onClose,
+}: {
+  current: IdleLockMinutes
+  onSelect: (minutes: IdleLockMinutes) => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label="ตั้งเวลาล็อกอัตโนมัติ">
+        <h2>
+          <Icon name="clock" size={28} />
+          ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน
+        </h2>
+        <p className="muted">เครื่องจะล็อกหน้าจอเมื่อไม่มีการแตะตามเวลาที่เลือก (ไม่ล็อกขณะเปิดจอครัว/บาร์)</p>
+        <div className="idle-options">
+          {IDLE_LOCK_OPTIONS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={current === m ? 'opt on' : 'opt'}
+              aria-pressed={current === m}
+              onClick={() => onSelect(m)}
+            >
+              {current === m && <Icon name="check" />}
+              {formatIdleLockOption(m)}
+            </button>
+          ))}
+        </div>
+        <div className="dialog-foot">
+          <button type="button" className="btn" onClick={onClose}>
+            ยกเลิก
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 import { uuidv7 } from '../lib/uuid'
 import { buildVoidCommand, type QueuedCommand } from '../lib/voidBill'
+import { enqueueOutboxEntry } from './outbox'
 import type { DeviceInfo, OutboxEntry, OutboxOp, PosDB, Row } from './schema'
 import { LWW_META_COLUMNS, defaultOp, dexieKey, parentRefs, rowKey, rowRef, tableByName } from './tables'
 
@@ -95,7 +96,7 @@ export async function saveRows(db: PosDB, ctx: WriteCtx, items: BatchItem[]): Pr
         next_try_at: 0,
       }
       if (batch) entry.batch = batch
-      await db.outbox.add(entry)
+      await enqueueOutboxEntry(db, entry)
     }
   })
 }

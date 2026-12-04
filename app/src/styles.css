@@ -862,6 +862,7 @@ select:focus-visible {
 
 .staff-list .grow {
   flex: 1;
+  min-width: 200px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -870,6 +871,17 @@ select:focus-visible {
 .staff-list .nm {
   font-weight: 700;
   font-size: var(--fs-btn);
+}
+
+.staff-confirm-warn {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.staff-confirm-warn .warnbox {
+  margin: 0;
 }
 
 .status-lines {
@@ -4457,4 +4469,47 @@ table.rep-tbl td.num {
 .rep-empty-ico.ok {
   background: var(--c-success-bg);
   color: var(--c-success);
+}
+
+/* ---------- Step 2 backlog UI (Home tools, LockScreen manage, dialogs) ---------- */
+.lock-actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.user-tile-manage {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px;
+}
+
+.dialog-pin {
+  width: min(100%, 480px);
+}
+
+.home-notice {
+  margin-top: 16px;
+}
+
+.home-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.home-tools-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.idle-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
 }

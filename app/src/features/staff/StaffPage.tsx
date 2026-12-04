@@ -11,10 +11,15 @@ import {
   UserError,
   createStaff,
   resetStaffPin,
+  setStaffActive,
   validateCreateStaffInput,
   type CreatedStaff,
   type StaffRole,
 } from '../auth/authService'
+
+/** Shown before deactivating a staff member so offline tablets flush pending edits first. */
+export const DEACTIVATE_STAFF_WARNING =
+  'ตรวจสอบให้แน่ใจว่าพนักงานคนนี้ส่งข้อมูลจากทุกเครื่องเรียบร้อยแล้วก่อนปิดการใช้งาน'
 
 /** Secondary line in the staff list: full name and exact login username (no leading @). */
 export function formatStaffDetails(p: Pick<Profile, 'first_name' | 'last_name' | 'username'>): string {
@@ -52,7 +57,10 @@ export function StaffPage({ user }: Props) {
   const [listError, setListError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [resetting, setResetting] = useState<string | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{
+    userId: string
+    kind: 'reset' | 'deactivate' | 'reactivate'
+  } | null>(null)
 
   async function handleResetPin(targetUserId: string, staffName: string) {
     setBusy(true)
@@ -61,8 +69,24 @@ export function StaffPage({ user }: Props) {
     setNotice(null)
     try {
       await resetStaffPin(targetUserId)
-      setResetting(null)
+      setConfirmAction(null)
       setNotice(`รีเซ็ต PIN ของ ${staffName} แล้ว ครั้งต่อไปจะต้องตั้ง PIN ใหม่`)
+    } catch (e) {
+      setListError(e instanceof UserError ? e.message : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSetActive(targetUserId: string, staffName: string, active: boolean) {
+    setBusy(true)
+    setListError(null)
+    setFormError(null)
+    setNotice(null)
+    try {
+      await setStaffActive(targetUserId, active)
+      setConfirmAction(null)
+      setNotice(active ? `เปิดใช้งาน ${staffName} อีกครั้งแล้ว` : `ปิดการใช้งาน ${staffName} แล้ว`)
     } catch (e) {
       setListError(e instanceof UserError ? e.message : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง')
     } finally {
@@ -105,10 +129,13 @@ export function StaffPage({ user }: Props) {
   return (
     <section className="page">
       <h1>พนักงาน</h1>
+      {!online && <p className="muted">ต้องออนไลน์เพื่อรีเซ็ต PIN หรือปิด/เปิดการใช้งานพนักงาน</p>}
 
       <ul className="staff-list">
         {staff.map((p) => {
           const details = formatStaffDetails(p)
+          const rowConfirm = confirmAction?.userId === p.user_id ? confirmAction.kind : null
+          const isMe = p.user_id === user.user_id
           return (
             <li key={p.user_id}>
               <Avatar name={p.display_name} small />
@@ -117,10 +144,14 @@ export function StaffPage({ user }: Props) {
                 {details && <span className="muted">{details}</span>}
                 <span>
                   <RoleChip role={p.role} />
-                  {!p.active && <span className="muted"> · ปิดการใช้งาน</span>}
+                  {!p.active && (
+                    <span className="badge badge-bad" style={{ marginLeft: 8 }}>
+                      ปิดการใช้งาน
+                    </span>
+                  )}
                 </span>
               </div>
-              {resetting === p.user_id ? (
+              {rowConfirm === 'reset' ? (
                 <div className="row">
                   <button
                     type="button"
@@ -131,15 +162,80 @@ export function StaffPage({ user }: Props) {
                     <Icon name="key" />
                     ยืนยันรีเซ็ต PIN
                   </button>
-                  <button type="button" className="btn" disabled={busy} onClick={() => setResetting(null)}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAction(null)}>
+                    ยกเลิก
+                  </button>
+                </div>
+              ) : rowConfirm === 'deactivate' ? (
+                <div className="staff-confirm-warn">
+                  <p className="warnbox" role="alert">
+                    <Icon name="alert" />
+                    <span>{DEACTIVATE_STAFF_WARNING}</span>
+                  </p>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={busy || !online}
+                      onClick={() => void handleSetActive(p.user_id, p.display_name, false)}
+                    >
+                      <Icon name="pause" />
+                      ยืนยันปิดการใช้งาน
+                    </button>
+                    <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAction(null)}>
+                      ยกเลิก
+                    </button>
+                  </div>
+                </div>
+              ) : rowConfirm === 'reactivate' ? (
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy || !online}
+                    onClick={() => void handleSetActive(p.user_id, p.display_name, true)}
+                  >
+                    <Icon name="play" />
+                    ยืนยันเปิดใช้งาน
+                  </button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => setConfirmAction(null)}>
                     ยกเลิก
                   </button>
                 </div>
               ) : (
-                <button type="button" className="btn" disabled={busy || !online} onClick={() => setResetting(p.user_id)}>
-                  <Icon name="key" />
-                  รีเซ็ต PIN
-                </button>
+                <div className="row">
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || !online}
+                    onClick={() => setConfirmAction({ userId: p.user_id, kind: 'reset' })}
+                  >
+                    <Icon name="key" />
+                    รีเซ็ต PIN
+                  </button>
+                  {!isMe &&
+                    (p.active ? (
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline"
+                        disabled={busy || !online}
+                        onClick={() => setConfirmAction({ userId: p.user_id, kind: 'deactivate' })}
+                      >
+                        <Icon name="pause" />
+                        ปิดการใช้งาน
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy || !online}
+                        onClick={() => setConfirmAction({ userId: p.user_id, kind: 'reactivate' })}
+                      >
+                        <Icon name="play" />
+                        เปิดใช้งานอีกครั้ง
+                      </button>
+                    ))}
+                </div>
               )}
             </li>
           )

@@ -116,11 +116,11 @@ describe('edit metadata on orders / order_lines', () => {
     const db = freshDb()
     await db.meta.put({ key: 'device', value: { id: devA, code: 'A', name: null } })
     await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', status: 'open' })
-    await saveRow(db, { actorId: 'u1' }, 'orders', { id: 'o1', status: 'open', customer_name: 'ป้าแดง' })
+    await saveRow(db, { actorId: 'u2' }, 'orders', { id: 'o1', status: 'open', customer_name: 'ป้าแดง' })
     await saveRow(db, { actorId: 'u1' }, 'categories', { id: 'c1', name: 'กาแฟ' })
     const [first, second, cat] = await db.outbox.toArray()
     expect(first?.row).toMatchObject({ updated_device_id: devA, updated_by: 'u1', changed_cols: [] })
-    expect(second?.row).toMatchObject({ base_updated_at: first?.row.updated_at, changed_cols: ['customer_name'] })
+    expect(second?.row).toMatchObject({ base_updated_at: first?.row.updated_at, updated_by: 'u2', changed_cols: ['customer_name'] })
     expect(cat?.row).toEqual({ id: 'c1', name: 'กาแฟ' })
   })
 

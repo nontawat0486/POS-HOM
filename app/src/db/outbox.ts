@@ -1,6 +1,114 @@
 import type { Remote, RemoteError } from './remote'
-import type { OutboxEntry, PosDB, Row } from './schema'
+import type { OutboxEntry, OutboxOp, PosDB, Row } from './schema'
 import { ANY, parentRefs, rowKey, rowRef, tableByName } from './tables'
+
+function isCoalescibleTable(tableName: string): boolean {
+  const t = tableByName(tableName)
+  return !t.appendOnly && t.writeOp !== 'insert' && t.writeOp !== 'command' && !t.readOnly
+}
+
+function mergeCoalescedOp(existingOp: OutboxOp, nextOp: OutboxOp): OutboxOp {
+  if (existingOp === 'insert') return nextOp === 'upsert' ? 'upsert' : 'insert'
+  if (existingOp === 'upsert') return 'upsert'
+  return nextOp
+}
+
+function mergeCoalescedRow(existingRow: Row, nextRow: Row, lww: boolean | undefined): Row {
+  const merged: Row = { ...existingRow, ...nextRow }
+  if (lww) {
+    // Keep the server base version from the first offline edit and union changed columns across edits
+    if ('base_updated_at' in existingRow) merged.base_updated_at = existingRow.base_updated_at
+    if (Array.isArray(existingRow.changed_cols) || Array.isArray(nextRow.changed_cols)) {
+      const prevCols = Array.isArray(existingRow.changed_cols) ? (existingRow.changed_cols as string[]) : []
+      const nextCols = Array.isArray(nextRow.changed_cols) ? (nextRow.changed_cols as string[]) : []
+      merged.changed_cols = [...new Set([...prevCols, ...nextCols])]
+    }
+  }
+  return merged
+}
+
+/**
+ * Tracks outbox entries currently mid-flight in `pushOutbox` (keyed by Dexie db name)
+ * so concurrent writes never coalesce into an entry being sent right now.
+ */
+const inFlightByDb = new Map<string, Set<number>>()
+
+function markInFlight(db: PosDB, seq: number): void {
+  let set = inFlightByDb.get(db.name)
+  if (!set) {
+    set = new Set()
+    inFlightByDb.set(db.name, set)
+  }
+  set.add(seq)
+}
+
+function unmarkInFlight(db: PosDB, seq: number): void {
+  const set = inFlightByDb.get(db.name)
+  if (!set) return
+  set.delete(seq)
+  if (set.size === 0) inFlightByDb.delete(db.name)
+}
+
+function isInFlight(db: PosDB, seq: number): boolean {
+  return inFlightByDb.get(db.name)?.has(seq) ?? false
+}
+
+/**
+ * Appends an outbox entry or coalesces it into the latest pending entry for the same `(table, key)`.
+ * Never coalesces commands, batch entries, append-only/insert-only tables, failed or in-flight entries,
+ * different actors, or across an intervening command, dependent row, or newly queued parent row.
+ */
+export async function enqueueOutboxEntry(db: PosDB, entry: OutboxEntry): Promise<number> {
+  if (entry.op === 'command' || entry.batch !== undefined || !isCoalescibleTable(entry.table)) {
+    return db.outbox.add(entry)
+  }
+
+  return db.transaction('rw', db.outbox, async () => {
+    const last = await db.outbox.where('[table+key]').equals([entry.table, entry.key]).last()
+    if (
+      !last ||
+      last.seq === undefined ||
+      isInFlight(db, last.seq) ||
+      last.status !== 'pending' ||
+      last.op === 'command' ||
+      last.batch !== undefined ||
+      last.actor_id !== entry.actor_id
+    ) {
+      return db.outbox.add(entry)
+    }
+
+    const targetRef = rowRef(entry.table, entry.key)
+    const tableWild = rowRef(entry.table, ANY)
+    const anyWild = rowRef(ANY, ANY)
+    const entryParents = new Set(entry.parents ?? parentRefs(tableByName(entry.table), entry.row))
+    const blocker = await db.outbox
+      .where('seq')
+      .above(last.seq)
+      .filter((mid) => {
+        if (mid.op === 'command') return true
+        const parents = mid.parents ?? parentRefs(tableByName(mid.table), mid.row)
+        if (parents.some((p) => p === targetRef || p === tableWild || p === anyWild)) return true
+        if ((mid.touches ?? []).includes(targetRef)) return true
+        return (
+          entryParents.has(rowRef(mid.table, mid.key)) ||
+          entryParents.has(rowRef(mid.table, ANY)) ||
+          entryParents.has(anyWild)
+        )
+      })
+      .first()
+    if (blocker) {
+      return db.outbox.add(entry)
+    }
+
+    const t = tableByName(entry.table)
+    await db.outbox.update(last.seq, {
+      op: mergeCoalescedOp(last.op, entry.op),
+      row: mergeCoalescedRow(last.row, entry.row, t.lww),
+      parents: entry.parents ?? last.parents,
+    })
+    return last.seq
+  })
+}
 
 const BASE_BACKOFF_MS = 2_000
 export const MAX_BACKOFF_MS = 5 * 60_000
@@ -185,7 +293,10 @@ export async function pushOutbox(db: PosDB, remote: Remote, now: number = Date.n
       const head = await db.outbox.where('status').equals('pending').first()
       if (!head || head.seq === undefined) return null
       const root = await blockerOf(db, { ...head, seq: head.seq })
-      if (root === undefined) return { ...head, seq: head.seq }
+      if (root === undefined) {
+        markInFlight(db, head.seq)
+        return { ...head, seq: head.seq }
+      }
       await db.outbox.update(head.seq, { status: 'failed', blocked_by: root, last_error: HELD_MESSAGE })
       return head.seq
     })
@@ -198,33 +309,47 @@ export async function pushOutbox(db: PosDB, remote: Remote, now: number = Date.n
     }
     const head = next
 
-    if (head.next_try_at > now) return { sent, failed, stopped: { kind: 'waiting' } }
-
-    let res
     try {
-      res =
-        head.op === 'command'
-          ? await remote.runCommand(head.actor_id, head.row)
-          : await remote.write(head.actor_id, tableByName(head.table), head.op, head.row)
-    } catch (e) {
-      res = { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) } as const
-    }
+      if (head.next_try_at > now) return { sent, failed, stopped: { kind: 'waiting' } }
 
-    if (res.ok) {
-      if (head.op === 'command') await settleCommand(db, head.seq, 'result' in res ? (res.result as Row | null | undefined) : undefined)
-      else await db.outbox.delete(head.seq)
-      sent++
-      continue
+      const headOp = head.op
+      const headRowJson = JSON.stringify(head.row)
+      let res
+      try {
+        res =
+          head.op === 'command'
+            ? await remote.runCommand(head.actor_id, head.row)
+            : await remote.write(head.actor_id, tableByName(head.table), head.op, head.row)
+      } catch (e) {
+        res = { ok: false, kind: 'network', message: e instanceof Error ? e.message : String(e) } as const
+      }
+
+      if (res.ok) {
+        if (head.op === 'command') {
+          await settleCommand(db, head.seq, 'result' in res ? (res.result as Row | null | undefined) : undefined)
+        } else {
+          await db.transaction('rw', db.outbox, async () => {
+            const current = await db.outbox.get(head.seq)
+            // Keep the entry if it was somehow changed while remote.write was in flight
+            if (!current || current.op !== headOp || JSON.stringify(current.row) !== headRowJson) return
+            await db.outbox.delete(head.seq)
+          })
+        }
+        sent++
+        continue
+      }
+      if (res.kind === 'rejected') {
+        await db.outbox.update(head.seq, { status: 'failed', last_error: res.message })
+        await undoCommand(db, head.seq)
+        failed++
+        continue
+      }
+      const tries = head.tries + 1
+      await db.outbox.update(head.seq, { tries, next_try_at: now + backoffMs(tries), last_error: res.message })
+      return { sent, failed, stopped: { kind: res.kind, actorId: head.actor_id, message: res.message } }
+    } finally {
+      unmarkInFlight(db, head.seq)
     }
-    if (res.kind === 'rejected') {
-      await db.outbox.update(head.seq, { status: 'failed', last_error: res.message })
-      await undoCommand(db, head.seq)
-      failed++
-      continue
-    }
-    const tries = head.tries + 1
-    await db.outbox.update(head.seq, { tries, next_try_at: now + backoffMs(tries), last_error: res.message })
-    return { sent, failed, stopped: { kind: res.kind, actorId: head.actor_id, message: res.message } }
   }
 }
 

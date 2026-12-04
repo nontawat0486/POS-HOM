@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { loginIdentifierToEmail } from '../../lib/username'
-import { formatStaffCreatedNotice, formatStaffDetails } from './StaffPage'
+import { DEACTIVATE_STAFF_WARNING, formatStaffCreatedNotice, formatStaffDetails } from './StaffPage'
 
 describe('StaffPage username display matches login input', () => {
   it('displays staff username without @ in the staff list and logs in directly when copied', () => {
@@ -31,5 +31,11 @@ describe('StaffPage username display matches login input', () => {
     const displayedUsername = notice.match(/ชื่อผู้ใช้:\s*([^)]+)\)/)?.[1] ?? ''
     expect(displayedUsername).toBe('noi')
     expect(loginIdentifierToEmail(displayedUsername)).toBe('noi@homprippri.local')
+  })
+
+  it('shows a clear Thai warning before deactivating staff', () => {
+    expect(DEACTIVATE_STAFF_WARNING).toBe(
+      'ตรวจสอบให้แน่ใจว่าพนักงานคนนี้ส่งข้อมูลจากทุกเครื่องเรียบร้อยแล้วก่อนปิดการใช้งาน',
+    )
   })
 })

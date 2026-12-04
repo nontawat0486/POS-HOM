@@ -25,21 +25,21 @@
 4. ~~ตรวจและอนุมัติดีไซน์สเต็ป 3 (`docs/design/step3-menu/spec.md`, `docs/design/step3-menu/mockup.html`, Canva `https://canva.link/gg88rospepgqu6y`) ก่อนส่ง `RestaurantDev` เขียนโค้ด~~ อนุมัติและส่งพัฒนาแล้ว 2 ธ.ค. 2026
 
 ## สเต็ป 2: สิ่งที่มีแล้ว
-- `app/` Vite 8 + React 19 + TypeScript 7 + `vite-plugin-pwa` (service worker cache ตัวแอป)
+- `app/` Vite 8 + React 19 + TypeScript 7 + `vite-plugin-pwa` (service worker cache ตัวแอป, ไอคอน `apple-touch-icon.png` 180×180 + `icon-192.png` + `icon-512.png`)
 - Dexie: 27 ตารางตรงกับ migration + `outbox`, `sync_state`, `meta`, `local_users`
-- ซิงก์: push ตามลำดับ + backoff + สถานะ `failed`, pull ด้วย `synced_at` ย้อน 30 วินาที (รายละเอียดใน `docs/ARCHITECTURE.md`)
-- Auth: login ครั้งแรกด้วยรหัสผ่าน, สร้างร้าน, ตั้ง PIN, หน้าล็อกเลือกชื่อ + PIN (ใช้ออฟไลน์ได้), session แยกรายคน
+- ซิงก์: push ตามลำดับ + backoff + สถานะ `failed` + รวมรายการแก้ซ้ำแถวเดียวกันแบบปลอดภัย (`enqueueOutboxEntry` ใน `outbox.ts` กันรวมเข้าแถวที่กำลังส่ง/ข้ามแถวลูก/ข้ามแถวแม่ที่เพิ่งเพิ่ม พร้อมตรวจ payload หลังส่งใน `pushOutbox`), pull ด้วย `synced_at` ย้อน 30 วินาที (รายละเอียดใน `docs/ARCHITECTURE.md`)
+- Auth: login ครั้งแรกด้วยรหัสผ่าน, สร้างร้าน, ตั้ง PIN, หน้าล็อกเลือกชื่อ + PIN (ใช้ออฟไลน์ได้) + โหมด `จัดการผู้ใช้บนเครื่องนี้` (`นำออกจากเครื่อง`), `ChangePinDialog` เปลี่ยน PIN ของตัวเอง (ออนไลน์), ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน (`idleLock.ts` ปิดชั่วคราวบน KDS, ตั้งค่าเวลาเฉพาะ `owner`/`cashier`), session แยกรายคน
 - ลงทะเบียนเครื่อง (เลือกจากรายการ หรือเจ้าของเพิ่มใหม่)
-- shell: แถบสถานะออนไลน์/ออฟไลน์, จำนวนรอส่ง, จำนวนส่งไม่ผ่าน, ชื่อผู้ใช้, ปุ่มสลับผู้ใช้
-- หน้า "พนักงาน" (owner): สร้างบัญชีพนักงานจากในแอปโดยตรง (ชื่อจริง นามสกุล ชื่อที่แสดง ชื่อผู้ใช้ รหัสผ่านเริ่มต้น บทบาท `server`/`cashier` ผ่าน Edge Function `create-staff`), รีเซ็ต PIN
+- shell: แถบสถานะออนไลน์/ออฟไลน์, จำนวนรอส่ง, จำนวนส่งไม่ผ่าน, ชื่อผู้ใช้, ปุ่มสลับผู้ใช้, ปุ่มหน้าหลัก `เปลี่ยน PIN` และตั้งเวลา `ล็อกอัตโนมัติ` (เฉพาะ `owner`/`cashier`)
+- หน้า "พนักงาน" (owner): สร้างบัญชีพนักงานจากในแอปโดยตรง (ชื่อจริง นามสกุล ชื่อที่แสดง ชื่อผู้ใช้ รหัสผ่านเริ่มต้น บทบาท `server`/`cashier` ผ่าน Edge Function `create-staff`), รีเซ็ต PIN, ปิด/เปิดการใช้งานพนักงาน (`setStaffActive`, ซ่อนปุ่มสำหรับตัวเอง พร้อมคำเตือนให้ส่งข้อมูลจากทุกเครื่องก่อนปิดการใช้งาน)
 - หน้า "สถานะการส่งข้อมูล": รายการที่เซิร์ฟเวอร์ไม่รับ + ลองส่งใหม่
-- `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`, `username.ts` (แปลงชื่อผู้ใช้ ↔ `<username>@homprippri.local` และตรวจรูปแบบชื่อผู้ใช้/รหัสผ่าน)
+- `lib/`: `uuid.ts` (UUIDv7), `money.ts` (สตางค์), `pinHash.ts`, `username.ts` (แปลงชื่อผู้ใช้ ↔ `<username>@homprippri.local` และตรวจรูปแบบชื่อผู้ใช้/รหัสผ่าน), `idleLock.ts`
 
 ## การทดสอบ
 - `app/` `npm run typecheck`: ผ่าน (`tsc --noEmit`)
-- `app/` `npm run test` (Vitest 210 ข้อ, 20 ไฟล์): เพิ่ม `reports` (8 ข้อ: `getDateRangePreset`/`toBangkokDateIso` ข้ามเที่ยงคืน UTC+7 และปีอธิกสุรทิน, `computeSalesReport` หักคืนเงิน Void/ตัด `cancelled`/PromptPay เรียงใหม่สุดก่อน/กันหาร 0, `computeShiftReport` ตรงสูตร `ShiftCloseScreen` + ก3, `computeMenuProfitReport` สูตร+variant+modifier_effects/`retail`/กันหาร 0, `computeStockReport` มูลค่าคงเหลือ+ของเสีย+ส่วนต่างนับสต็อก, `computeStaffAuditReport` กรอง void/cancel/discount, `exportRowsToCsv` UTF-8 BOM + กัน CSV formula-injection `=,+,-,@,\t,\r`, และชุด parity เทียบสูตร `reports.ts` ตรงกับ `0013` SQL RPC), ร่วมกับชุดทดสอบเดิมทั้งหมด (`stockOps`, `barcode`, `kds`, `supabaseRemote`, `syncEngine`, `orderCommands`, `username`, `authService`, `StaffPage`, `createStaffHandler`, `billNo`, `promptpay`, `stock`, `outbox`, `pull`, `review`, `menu`, `voidBill`, UUIDv7, เงิน, PIN hash)
+- `app/` `npm run test` (Vitest 229 ข้อ, 21 ไฟล์): เพิ่ม `idleLock` (5 ข้อ), `authService` (`setPin` พร้อม `oldPin`, `setStaffActive`, `removeUserFromDevice`), `StaffPage` (3 ข้อ รวมคำเตือนก่อนปิดการใช้งานพนักงาน), และ `outbox` coalescing (10 ข้อ: รวมการแก้ซ้ำแถวเดียวกัน, คง `base_updated_at` และรวม `changed_cols` บนตาราง LWW, รวม `insert` + `update` เป็น `insert`, แยกคนละ `actor_id`, ไม่รวมเข้า `failed`, ไม่รวมตาราง append-only/`print_jobs`, ไม่รวมข้าม `command`/แถวลูก/แถวแม่ที่เพิ่งเพิ่ม, ไม่รวมเข้าแถวที่กำลังส่งและไม่ลบแถวที่เปลี่ยนระหว่างส่ง), ร่วมกับชุดทดสอบเดิมทั้งหมด (`reports`, `stockOps`, `barcode`, `kds`, `supabaseRemote`, `syncEngine`, `orderCommands`, `username`, `createStaffHandler`, `billNo`, `promptpay`, `stock`, `pull`, `review`, `menu`, `voidBill`, UUIDv7, เงิน, PIN hash)
 - `app/` `npm run test:db` (PGlite 603 ข้อ): migration `0001`–`0013` + seed + สิทธิ์ server/cashier/owner/anon/service_role + `BILL_LIFECYCLE` + Step 4 commands + `0009`–`0012` + `0013` (`report_sales_summary`, `report_promptpay_ledger`, `report_shift_summary`, `report_menu_profit`, `report_stock_valuation`, `report_staff_audit`: คำนวณยอดสุทธิ/คืนเงิน Void/เวลา Bangkok/กำไรสูตร+modifier+retail/ของเสีย+นับสต็อก/audit, `cashier` ใช้ได้เฉพาะ `report_shift_summary` และถูกปฏิเสธ `42501` อีก 5 ฟังก์ชัน, `server`/`anon` ถูกปฏิเสธทุกฟังก์ชัน, แยกข้อมูลคนละร้าน, กันช่วงวันเกิน 366 วัน `22023` ครบ 6 ฟังก์ชัน, และตรวจ TS/SQL formula parity กับ `reports.ts`) + rollback `0013`→`0012`→`0011`→`0010`→`0009`→`0008`→`0007`→`0006`→`0005`
-- `app/` `npm run build`: ผ่าน (`tsc --noEmit && vite build` + PWA precache 16 รายการ; มีคำเตือน JS > 500 kB)
+- `app/` `npm run build`: ผ่าน (`tsc --noEmit && vite build` + PWA precache 22 รายการ; มีคำเตือน JS > 500 kB)
 - `print-bridge/` `npm run typecheck` + `npm run test` (Vitest 12 ข้อ, 1 ไฟล์) + `npm run build`: ผ่าน (`GS v 0` raster encoding, แสดงผลภาษาไทย/SVG/bitmap/ตัดอักขระควบคุม XML, ใบสั่งครัว/บาร์, ใบเสร็จ 80mm พร้อม PromptPay QR และตรา `VOID`, SSRF guard บังคับ IP วงร้าน/โดเมน `.local` และพอร์ต 9100 เท่านั้น, claim คิวแบบ atomic + retry TCP + แยก error การพิมพ์กับ DB, คิวอิสระแยกสถานี, ตัดใบสั่งเก่าเกินกำหนดโดยใช้เวลาเซิร์ฟเวอร์ `synced_at ?? created_at`, กู้คืนงาน `'printing'` ค้างเกิน `STUCK_PRINTING_MINUTES` (ค่าเริ่มต้น 2 นาที) เป็น `'failed'` เพื่อแจ้งเตือนบน KDS, `sendTcp9100` resolve ทันทีหลัง flush + กัน late error + ตั้ง timer ทำลาย socket ค้าง 2 วิ, `DRY_RUN=1`)
 - Deno (`create-staff`): โหลด `supabase/functions/create-staff/index.ts` + `handler.ts` และตอบ `OPTIONS 200 ok` ผ่านบนเครื่อง
 - ตรวจในเบราว์เซอร์ (`EndUsersTest` 1 ธ.ค. 2026):
@@ -128,11 +128,11 @@
 - **Staff Username + First/Last Name onboarding**: apply `0009`–`0010` และ deploy Edge Function `create-staff` v2 ขึ้น Supabase จริงแล้ว, ผ่าน `typecheck`, Vitest 179/179, PGlite 448/448, `vite build`, Deno `OPTIONS 200 ok` และ Reviewer รอบ 3 แล้ว — เหลือทดสอบสร้างพนักงานจริง 1 คนและล็อกอินด้วย `<username>@homprippri.local` บน Supabase จริงและแท็บเล็ตจริง
 
 ## งานค้างของสเต็ป 2
-- ไอคอน PWA มีแค่ `icon.svg` iOS ต้องการ PNG 180x180 สำหรับ apple-touch-icon
+- ~~ไอคอน PWA มีแค่ `icon.svg` iOS ต้องการ PNG 180x180 สำหรับ apple-touch-icon~~ เสร็จแล้ว (`apple-touch-icon.png` 180×180, `icon-192.png`, `icon-512.png`, อัปเดต `index.html` และ `vite.config.ts`)
 - ~~ยังไม่ได้ต่อ Realtime เป็นตัวกระตุ้น pull (ทำพร้อม KDS ในสเต็ป 5)~~ ต่อแล้วในสเต็ป 5 (เหลือทดสอบกับ Realtime จริงหลัง apply `0011`)
-- ยังไม่มีหน้าเปลี่ยน PIN ของตัวเอง, ปิดการใช้งานพนักงาน, นำผู้ใช้ออกจากเครื่อง (มีฟังก์ชัน `removeUserFromDevice` แล้ว ยังไม่มีปุ่ม)
-- ยังไม่ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน
-- outbox ไม่รวมการแก้ซ้ำแถวเดียวกัน (ส่งทุกครั้งตามลำดับ)
+- ~~ยังไม่มีหน้าเปลี่ยน PIN ของตัวเอง, ปิดการใช้งานพนักงาน, นำผู้ใช้ออกจากเครื่อง (มีฟังก์ชัน `removeUserFromDevice` แล้ว ยังไม่มีปุ่ม)~~ เสร็จแล้ว (`ChangePinDialog`, `setStaffActive` + ปุ่มบน `StaffPage`, โหมด `จัดการผู้ใช้บนเครื่องนี้` + `นำออกจากเครื่อง` บน `LockScreen`)
+- ~~ยังไม่ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน~~ เสร็จแล้ว (`lib/idleLock.ts` + `useIdleLock` + ตัวเลือก `5/10/15/30/ปิด` บนหน้าหลัก; หยุดชั่วคราวอัตโนมัติบนหน้าจอ `kds`)
+- ~~outbox ไม่รวมการแก้ซ้ำแถวเดียวกัน (ส่งทุกครั้งตามลำดับ)~~ เสร็จแล้ว (`enqueueOutboxEntry` ใน `outbox.ts` + `saveRows` ใน `repo.ts` พร้อม unit test)
 
 ## งานค้างใน schema (ทำเป็น migration ใหม่เมื่อถึงสเต็ปนั้น)
 - last-write-wins ของ `orders`/`order_lines`: เขียนแล้วใน `0005_client_lww.sql` (ทาง A + log การชนกัน) พร้อมหน้า "ตรวจข้อมูล" ทดสอบบน PGlite แล้ว apply ขึ้น Supabase จริงแล้ว 29 พ.ย. 2026 ข้อมูลหลักยังใช้เวลาเซิร์ฟเวอร์เหมือนเดิม (owner แก้คนเดียว)
