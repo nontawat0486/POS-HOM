@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { db, engine, writeBatch } from '../../core'
 import { clearBackoff, retryFailed } from '../../db/outbox'
 import type { DeviceInfo, LocalUser, SyncConflict } from '../../db/schema'
@@ -207,86 +208,82 @@ export function ReviewPage({ user, device, initialTab }: Props) {
       )}
 
       {confirm && (
-        <div className="overlay">
-          <div className="dialog" role="dialog" aria-modal="true" aria-label={confirm.title}>
-            <h2>
-              <Icon name="undo" size={30} className="ink-brand" />
-              {confirm.title}
-            </h2>
-            <p className="muted">{confirm.subtitle}</p>
-            {confirm.warning && (
-              <div className="warnbox">
-                <Icon name="alert" />
-                <span>{confirm.warning}</span>
-              </div>
+        <Modal ariaLabel={confirm.title} onClose={() => setConfirm(null)}>
+          <h2>
+            <Icon name="undo" size={30} className="ink-brand" />
+            {confirm.title}
+          </h2>
+          <p className="muted">{confirm.subtitle}</p>
+          {confirm.warning && (
+            <div className="warnbox">
+              <Icon name="alert" />
+              <span>{confirm.warning}</span>
+            </div>
+          )}
+          <div className="change">
+            <span>{confirm.change.label}</span>
+            <span>
+              <b>{confirm.change.from}</b> → <b>{confirm.change.to}</b>
+            </span>
+            {confirm.net && (
+              <>
+                <span>ยอดสุทธิ</span>
+                <span>
+                  <b>{confirm.net.from}</b> → <b>{confirm.net.to}</b>
+                </span>
+              </>
             )}
-            <div className="change">
-              <span>{confirm.change.label}</span>
-              <span>
-                <b>{confirm.change.from}</b> → <b>{confirm.change.to}</b>
-              </span>
-              {confirm.net && (
-                <>
-                  <span>ยอดสุทธิ</span>
-                  <span>
-                    <b>{confirm.net.from}</b> → <b>{confirm.net.to}</b>
-                  </span>
-                </>
-              )}
-            </div>
-            <p>ระบบจะบันทึกว่า “{user.display_name}” เป็นคนเปลี่ยน</p>
-            <div className="dialog-foot">
-              <button type="button" className="btn" onClick={() => setConfirm(null)}>
-                ยกเลิก
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => void confirmRevert(confirm)}>
-                <Icon name="check" />
-                {confirm.confirmLabel}
-              </button>
-            </div>
           </div>
-        </div>
+          <p>ระบบจะบันทึกว่า “{user.display_name}” เป็นคนเปลี่ยน</p>
+          <div className="dialog-foot">
+            <button type="button" className="btn" onClick={() => setConfirm(null)}>
+              ยกเลิก
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => void confirmRevert(confirm)}>
+              <Icon name="check" />
+              {confirm.confirmLabel}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {discard && (
-        <div className="overlay">
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="ยกเลิกรายการที่ส่งไม่ผ่าน">
-            <h2>
-              <Icon name="alert" size={30} className="ink-danger" />
-              ยกเลิกรายการที่ส่งไม่ผ่าน?
-            </h2>
-            <p className="muted">
-              {entryTitle(discard.root, lookup)} · โดย {lookup.names.get(discard.root.actor_id) ?? 'ไม่ทราบชื่อ'}{' '}
-              {formatTime(discard.root.created_at)}
-            </p>
-            <p className="rv-effects-head">
-              <b>สิ่งที่จะเกิด:</b>
-            </p>
-            <ul className="effects">
-              <li>การแก้นี้จะไม่ถูกส่ง และถูกลบออกจากเครื่อง</li>
-              {discard.held.length > 0 && <li>รายการที่รอส่งต่ออีก {discard.held.length} รายการจะถูกยกเลิกด้วย</li>}
-              {discardMine > 0 && (
-                <li>
-                  <b>รวมการเปลี่ยนที่คุณทำเอง {discardMine} รายการ</b>
-                </li>
-              )}
-              <li>ระบบบันทึกว่า “{user.display_name}” เป็นคนยกเลิก</li>
-            </ul>
-            <p className="error">
-              <Icon name="alert" />
-              ย้อนกลับไม่ได้
-            </p>
-            <div className="dialog-foot">
-              <button type="button" className="btn" onClick={() => setDiscard(null)}>
-                ไม่ยกเลิก
-              </button>
-              <button type="button" className="btn btn-danger" onClick={() => void confirmDiscard(discard)}>
-                <Icon name="trash" />
-                ยืนยัน ยกเลิก {discard.held.length + 1} รายการ
-              </button>
-            </div>
+        <Modal ariaLabel="ยกเลิกรายการที่ส่งไม่ผ่าน" onClose={() => setDiscard(null)}>
+          <h2>
+            <Icon name="alert" size={30} className="ink-danger" />
+            ยกเลิกรายการที่ส่งไม่ผ่าน?
+          </h2>
+          <p className="muted">
+            {entryTitle(discard.root, lookup)} · โดย {lookup.names.get(discard.root.actor_id) ?? 'ไม่ทราบชื่อ'}{' '}
+            {formatTime(discard.root.created_at)}
+          </p>
+          <p className="rv-effects-head">
+            <b>สิ่งที่จะเกิด:</b>
+          </p>
+          <ul className="effects">
+            <li>การแก้นี้จะไม่ถูกส่ง และถูกลบออกจากเครื่อง</li>
+            {discard.held.length > 0 && <li>รายการที่รอส่งต่ออีก {discard.held.length} รายการจะถูกยกเลิกด้วย</li>}
+            {discardMine > 0 && (
+              <li>
+                <b>รวมการเปลี่ยนที่คุณทำเอง {discardMine} รายการ</b>
+              </li>
+            )}
+            <li>ระบบบันทึกว่า “{user.display_name}” เป็นคนยกเลิก</li>
+          </ul>
+          <p className="error">
+            <Icon name="alert" />
+            ย้อนกลับไม่ได้
+          </p>
+          <div className="dialog-foot">
+            <button type="button" className="btn" onClick={() => setDiscard(null)}>
+              ไม่ยกเลิก
+            </button>
+            <button type="button" className="btn btn-danger" onClick={() => void confirmDiscard(discard)}>
+              <Icon name="trash" />
+              ยืนยัน ยกเลิก {discard.held.length + 1} รายการ
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {toast && (

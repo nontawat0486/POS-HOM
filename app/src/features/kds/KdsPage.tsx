@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { advanceKdsLine, db, markTicketReady } from '../../core'
 import type { KdsStation, LocalUser } from '../../db/schema'
 import { useOnline, useSyncStatus } from '../../hooks'
@@ -433,34 +434,29 @@ export function KdsPage({ user, onBackHome }: Props) {
 
       {/* Confirm Complete Ticket Modal */}
       {confirmTicket && (
-        <div
-          className="overlay"
-          onClick={(e) => e.target === e.currentTarget && !busy && setConfirmTicket(null)}
-        >
-          <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="kdsConfirmTitle">
-            <h2 id="kdsConfirmTitle">ยืนยันทำเสร็จทั้งบิล?</h2>
-            <p style={{ fontSize: 20, fontWeight: 700, margin: '8px 0 4px' }}>
-              {confirmTicket.heading} ({confirmTicket.stationLabel}) · ครบทั้ง {confirmTicket.lines.length} รายการ
-            </p>
-            <p className="muted" style={{ margin: 0 }}>
-              เมื่อกดยืนยันแล้ว รายการทั้งหมดในใบสั่งนี้จะย้ายไปหน้า &quot;รายการที่ทำเสร็จแล้ว&quot; และย้อนกลับไม่ได้
-            </p>
-            <div className="dialog-foot">
-              <button type="button" className="btn btn-soft" disabled={busy} onClick={() => setConfirmTicket(null)}>
-                ยังไม่เสร็จ
-              </button>
-              <button
-                type="button"
-                className="btn btn-success"
-                disabled={busy}
-                onClick={() => void handleConfirmCompleteAll()}
-              >
-                <Icon name="check-double" />
-                ยืนยันเสร็จทั้งบิล
-              </button>
-            </div>
+        <Modal ariaLabelledBy="kdsConfirmTitle" busy={busy} onClose={() => setConfirmTicket(null)}>
+          <h2 id="kdsConfirmTitle">ยืนยันทำเสร็จทั้งบิล?</h2>
+          <p style={{ fontSize: 20, fontWeight: 700, margin: '8px 0 4px' }}>
+            {confirmTicket.heading} ({confirmTicket.stationLabel}) · ครบทั้ง {confirmTicket.lines.length} รายการ
+          </p>
+          <p className="muted" style={{ margin: 0 }}>
+            เมื่อกดยืนยันแล้ว รายการทั้งหมดในใบสั่งนี้จะย้ายไปหน้า &quot;รายการที่ทำเสร็จแล้ว&quot; และย้อนกลับไม่ได้
+          </p>
+          <div className="dialog-foot">
+            <button type="button" className="btn btn-soft" disabled={busy} onClick={() => setConfirmTicket(null)}>
+              ยังไม่เสร็จ
+            </button>
+            <button
+              type="button"
+              className="btn btn-success"
+              disabled={busy}
+              onClick={() => void handleConfirmCompleteAll()}
+            >
+              <Icon name="check-double" />
+              ยืนยันเสร็จทั้งบิล
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {toast && (

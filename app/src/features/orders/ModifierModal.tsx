@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { toSatang } from '../../lib/money'
 import { bahtShort, calcUnitPriceSatang, type ItemVariant, type MenuData, type MenuItem, type Modifier } from '../menu/menu'
 import { attachedModifierGroups, hasAttachedSweetnessGroup, type OrderLine, type OrderLineModifier } from './ordersData'
@@ -174,9 +175,8 @@ export function ModifierModal({
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={item.name}>
-        <div className="toolbar" style={{ marginBottom: 0 }}>
+    <Modal ariaLabel={item.name} busy={busy} onClose={onCancel}>
+      <div className="toolbar" style={{ marginBottom: 0 }}>
           <div>
             <h2>{item.name}</h2>
             <p className="muted num">ราคาเริ่มต้น {bahtShort(toSatang(item.base_price))}</p>
@@ -342,7 +342,6 @@ export function ModifierModal({
             </span>
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

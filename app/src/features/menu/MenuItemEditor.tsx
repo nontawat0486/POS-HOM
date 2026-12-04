@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { toBaht, toSatang } from '../../lib/money'
 import { uuidv7 } from '../../lib/uuid'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -688,9 +689,8 @@ export function MenuItemEditor({ storeId, data, item, scrollToRecipe = false, on
 
       {/* Variant Modal */}
       {varModal && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setVarModal(null)}>
-          <div className="dialog" role="dialog" aria-modal="true" aria-label={varModal.id ? 'แก้ไขขนาด / แบบ' : 'เพิ่มขนาด / แบบ'}>
-            <h2>{varModal.id ? 'แก้ไขขนาด / แบบ' : 'เพิ่มขนาด / แบบ'}</h2>
+        <Modal ariaLabel={varModal.id ? 'แก้ไขขนาด / แบบ' : 'เพิ่มขนาด / แบบ'} onClose={() => setVarModal(null)}>
+          <h2>{varModal.id ? 'แก้ไขขนาด / แบบ' : 'เพิ่มขนาด / แบบ'}</h2>
             <div className="dialog-stack">
               <div className="form-grid">
                 <label className="field" htmlFor="varName">
@@ -772,15 +772,13 @@ export function MenuItemEditor({ storeId, data, item, scrollToRecipe = false, on
                 บันทึก
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Recipe Modal */}
       {recModal && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && setRecModal(null)}>
-          <div className="dialog" role="dialog" aria-modal="true" aria-label={recModal.id ? 'แก้จำนวนวัตถุดิบในสูตร' : 'เพิ่มวัตถุดิบในสูตร'}>
-            <h2>{recModal.id ? 'แก้จำนวนวัตถุดิบในสูตร' : 'เพิ่มวัตถุดิบในสูตร'}</h2>
+        <Modal ariaLabel={recModal.id ? 'แก้จำนวนวัตถุดิบในสูตร' : 'เพิ่มวัตถุดิบในสูตร'} onClose={() => setRecModal(null)}>
+          <h2>{recModal.id ? 'แก้จำนวนวัตถุดิบในสูตร' : 'เพิ่มวัตถุดิบในสูตร'}</h2>
             <div className="dialog-stack">
               <label className="field" htmlFor="recStock">
                 เลือกวัตถุดิบ
@@ -842,8 +840,7 @@ export function MenuItemEditor({ storeId, data, item, scrollToRecipe = false, on
                 {recModal.id ? 'บันทึก' : 'เพิ่มลงสูตร'}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Delete Confirmations */}

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db, engine } from './core'
 import { Icon, type IconName } from './components/Icon'
+import { Modal } from './components/Modal'
 import { StatusBar } from './components/StatusBar'
 import type { DeviceInfo, LocalUser } from './db/schema'
 import { ChangePinDialog } from './features/auth/ChangePinDialog'
@@ -78,7 +79,16 @@ function Main() {
     if (activeId) setAdding(false)
   }, [activeId])
 
-  if (users === undefined || device === undefined) {
+  const ready = users !== undefined && device !== undefined
+  const locked = ready && (!activeId || !user)
+
+  useEffect(() => {
+    if (locked && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+  }, [locked])
+
+  if (!ready) {
     return (
       <Centered>
         <p className="muted">กำลังเปิด…</p>
@@ -111,8 +121,31 @@ function Main() {
 
 type Page = 'home' | 'orders' | 'kds' | 'stock' | 'reports' | 'menu' | 'staff' | 'sync' | 'review'
 
+const HASH_PAGES = new Set<Page>(['orders', 'kds', 'stock', 'reports', 'menu', 'staff', 'sync', 'review'])
+
+function pageFromHash(hash: string): Page {
+  const raw = hash.replace(/^#\/?/, '') as Page
+  return HASH_PAGES.has(raw) ? raw : 'home'
+}
+
+function canAccessPage(page: Page, role: LocalUser['role']): boolean {
+  const isOwner = role === 'owner'
+  const isManager = isOwner || role === 'cashier'
+  if (page === 'menu' || page === 'staff' || page === 'review') return isOwner
+  if (page === 'stock' || page === 'reports') return isManager
+  return true
+}
+
+function urlForPage(page: Page): string {
+  const base = `${window.location.pathname}${window.location.search}`
+  return page === 'home' ? base : `${base}#${page}`
+}
+
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
-  const [page, setPage] = useState<Page>('home')
+  const [page, setPage] = useState<Page>(() => {
+    const initial = pageFromHash(window.location.hash)
+    return canAccessPage(initial, user.role) ? initial : 'home'
+  })
   const [editingMenu, setEditingMenu] = useState(false)
   const [reviewTab, setReviewTab] = useState<ReviewTab>('conflicts')
   const [showChangePin, setShowChangePin] = useState(false)
@@ -124,13 +157,44 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   // Role checks here only hide buttons; the database enforces the real rules
   const isOwner = user.role === 'owner'
   const isManager = isOwner || user.role === 'cashier'
-  const ownerOnly = page === 'menu' || page === 'staff' || page === 'review'
-  const managerOnly = page === 'stock' || page === 'reports'
-  const blocked = (!isOwner && ownerOnly) || (!isManager && managerOnly)
+  const blocked = !canAccessPage(page, user.role)
   const activePage: Page = blocked ? 'home' : page
 
   // Auto-lock on inactivity; paused on KDS so kitchen/bar tablets stay unlocked while reading orders
   useIdleLock({ minutes: idleMinutes, disabled: activePage === 'kds', onLock: lock })
+
+  function navigate(nextPage: Page) {
+    const target: Page = canAccessPage(nextPage, user.role) ? nextPage : 'home'
+    setPage(target)
+    const desiredHash = target === 'home' ? '' : `#${target}`
+    if (window.location.hash !== desiredHash) {
+      window.history.pushState(null, '', urlForPage(target))
+    }
+  }
+
+  useEffect(() => {
+    const desiredHash = activePage === 'home' ? '' : `#${activePage}`
+    if (window.location.hash && window.location.hash !== desiredHash) {
+      window.history.replaceState(null, '', urlForPage(activePage))
+    }
+  }, [activePage])
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const fromHash = pageFromHash(window.location.hash)
+      const allowed = canAccessPage(fromHash, user.role) ? fromHash : 'home'
+      setPage(allowed)
+      if (allowed !== fromHash) {
+        window.history.replaceState(null, '', urlForPage('home'))
+      }
+    }
+    window.addEventListener('popstate', syncFromUrl)
+    window.addEventListener('hashchange', syncFromUrl)
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl)
+      window.removeEventListener('hashchange', syncFromUrl)
+    }
+  }, [user.role])
 
   useEffect(() => {
     if (blocked) setPage('home')
@@ -148,7 +212,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   // Opens the tab that has something; conflicts first when both do (spec 3.1)
   function openReview() {
     setReviewTab(review.conflictBills > 0 || review.failedGroups === 0 ? 'conflicts' : 'failed')
-    setPage('review')
+    navigate('review')
   }
 
   async function selectIdleMinutes(minutes: IdleLockMinutes) {
@@ -160,7 +224,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
 
   return (
     <div className="shell">
-      <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
+      <StatusBar user={user} device={device} onShowIssues={() => navigate('sync')} onShowReview={openReview} />
       <main className="content">
         {activePage !== 'home' &&
           activePage !== 'orders' &&
@@ -169,7 +233,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
           activePage !== 'reports' &&
           !(activePage === 'menu' && editingMenu) && (
             <div className="page">
-              <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
+              <button type="button" className="btn btn-back" onClick={() => navigate('home')}>
                 <Icon name="left" />
                 กลับหน้าหลัก
               </button>
@@ -179,19 +243,19 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
           <section className="page">
             <h1>หน้าหลัก</h1>
             <div className="tile-grid">
-              <Tile icon="bag" label="ขายหน้าร้าน" note="โต๊ะ ออเดอร์ ชำระเงิน ปิดกะ" onClick={() => setPage('orders')} />
+              <Tile icon="bag" label="ขายหน้าร้าน" note="โต๊ะ ออเดอร์ ชำระเงิน ปิดกะ" onClick={() => navigate('orders')} />
               <Tile
                 icon="utensils"
                 label="จอครัว/บาร์"
                 note={isOwner ? 'คิวอาหาร เครื่องดื่ม ตั้งค่าสถานี' : 'คิวอาหารและเครื่องดื่ม'}
-                onClick={() => setPage('kds')}
+                onClick={() => navigate('kds')}
               />
               {isManager && (
                 <Tile
                   icon="box"
                   label="สต็อก"
                   note="ยอดคงเหลือ รับซื้อเข้า นับสต็อก ของเสีย"
-                  onClick={() => setPage('stock')}
+                  onClick={() => navigate('stock')}
                 />
               )}
               {isManager && (
@@ -199,11 +263,11 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
                   icon="chart"
                   label={isOwner ? 'รายงาน' : 'สรุปกะ'}
                   note={isOwner ? 'ยอดขาย กำไร สต็อก ยกเลิก/ส่วนลด' : 'สรุปกะและยอดรับชำระ'}
-                  onClick={() => setPage('reports')}
+                  onClick={() => navigate('reports')}
                 />
               )}
-              {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => setPage('menu')} />}
-              {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
+              {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => navigate('menu')} />}
+              {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => navigate('staff')} />}
               {isOwner && (
                 <Tile
                   icon="clip"
@@ -213,7 +277,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
                   onClick={openReview}
                 />
               )}
-              <Tile icon="upload" label="สถานะการส่งข้อมูล" note="ดูรายการที่ยังไม่ส่ง" onClick={() => setPage('sync')} />
+              <Tile icon="upload" label="สถานะการส่งข้อมูล" note="ดูรายการที่ยังไม่ส่ง" onClick={() => navigate('sync')} />
             </div>
             {homeNotice && (
               <p className="notice home-notice" role="status">
@@ -272,10 +336,10 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
             onClose={() => setShowIdleSetting(false)}
           />
         )}
-        {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
-        {activePage === 'kds' && <KdsPage user={user} onBackHome={() => setPage('home')} />}
-        {activePage === 'stock' && isManager && <StockPage user={user} onBackHome={() => setPage('home')} />}
-        {activePage === 'reports' && isManager && <ReportsPage user={user} onBackHome={() => setPage('home')} />}
+        {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => navigate('home')} />}
+        {activePage === 'kds' && <KdsPage user={user} onBackHome={() => navigate('home')} />}
+        {activePage === 'stock' && isManager && <StockPage user={user} onBackHome={() => navigate('home')} />}
+        {activePage === 'reports' && isManager && <ReportsPage user={user} onBackHome={() => navigate('home')} />}
         {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
         {activePage === 'staff' && isOwner && <StaffPage user={user} />}
         {activePage === 'sync' && <SyncIssuesPage role={user.role} />}
@@ -332,43 +396,33 @@ function IdleLockDialog({
   onSelect: (minutes: IdleLockMinutes) => void
   onClose: () => void
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ตั้งเวลาล็อกอัตโนมัติ">
-        <h2>
-          <Icon name="clock" size={28} />
-          ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน
-        </h2>
-        <p className="muted">เครื่องจะล็อกหน้าจอเมื่อไม่มีการแตะตามเวลาที่เลือก (ไม่ล็อกขณะเปิดจอครัว/บาร์)</p>
-        <div className="idle-options">
-          {IDLE_LOCK_OPTIONS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              className={current === m ? 'opt on' : 'opt'}
-              aria-pressed={current === m}
-              onClick={() => onSelect(m)}
-            >
-              {current === m && <Icon name="check" />}
-              {formatIdleLockOption(m)}
-            </button>
-          ))}
-        </div>
-        <div className="dialog-foot">
-          <button type="button" className="btn" onClick={onClose}>
-            ยกเลิก
+    <Modal ariaLabel="ตั้งเวลาล็อกอัตโนมัติ" onClose={onClose}>
+      <h2>
+        <Icon name="clock" size={28} />
+        ล็อกอัตโนมัติเมื่อไม่ได้ใช้งาน
+      </h2>
+      <p className="muted">เครื่องจะล็อกหน้าจอเมื่อไม่มีการแตะตามเวลาที่เลือก (ไม่ล็อกขณะเปิดจอครัว/บาร์)</p>
+      <div className="idle-options">
+        {IDLE_LOCK_OPTIONS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            className={current === m ? 'opt on' : 'opt'}
+            aria-pressed={current === m}
+            onClick={() => onSelect(m)}
+          >
+            {current === m && <Icon name="check" />}
+            {formatIdleLockOption(m)}
           </button>
-        </div>
+        ))}
       </div>
-    </div>
+      <div className="dialog-foot">
+        <button type="button" className="btn" onClick={onClose}>
+          ยกเลิก
+        </button>
+      </div>
+    </Modal>
   )
 }
 

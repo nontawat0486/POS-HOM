@@ -1,6 +1,7 @@
 // Step 6 Purchase / Stock Receiving view (ใบซื้อเข้า / รับของ).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { recordPurchase, saveSupplier } from '../../core'
 import { createBarcodeScanner, findStockItemByBarcode } from '../../lib/barcode'
 import { formatBaht, toSatang } from '../../lib/money'
@@ -596,66 +597,61 @@ export function PurchaseView({ snap, isOwner, onBack, onSaved }: Props) {
 
       {/* Inline owner-only modal: + เพิ่มร้านค้า */}
       {showAddSupplier && (
-        <div
-          className="overlay"
-          onClick={(e) => e.target === e.currentTarget && !supBusy && setShowAddSupplier(false)}
-        >
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="เพิ่มร้านค้า / ผู้ส่งของ">
-            <h2>เพิ่มร้านค้า / ผู้ส่งของ</h2>
-            {supError && (
-              <p className="error" role="alert">
-                <Icon name="alert" />
-                {supError}
-              </p>
-            )}
-            <div className="field">
-              <label htmlFor="new-sup-name">ชื่อร้านค้า / ผู้ส่งของ</label>
-              <div className="input">
-                <input
-                  id="new-sup-name"
-                  type="text"
-                  placeholder="เช่น แม็คโคร สาขาเพชรบุรี"
-                  value={newSupName}
-                  onChange={(e) => setNewSupName(e.target.value)}
-                  disabled={supBusy}
-                  autoFocus
-                />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="new-sup-phone">เบอร์โทร (ไม่บังคับ)</label>
-              <div className="input">
-                <input
-                  id="new-sup-phone"
-                  type="tel"
-                  placeholder="เช่น 081-234-5678"
-                  value={newSupPhone}
-                  onChange={(e) => setNewSupPhone(e.target.value)}
-                  disabled={supBusy}
-                />
-              </div>
-            </div>
-            <div className="dialog-foot">
-              <button
-                type="button"
-                className="btn"
+        <Modal ariaLabel="เพิ่มร้านค้า / ผู้ส่งของ" busy={supBusy} onClose={() => setShowAddSupplier(false)}>
+          <h2>เพิ่มร้านค้า / ผู้ส่งของ</h2>
+          {supError && (
+            <p className="error" role="alert">
+              <Icon name="alert" />
+              {supError}
+            </p>
+          )}
+          <div className="field">
+            <label htmlFor="new-sup-name">ชื่อร้านค้า / ผู้ส่งของ</label>
+            <div className="input">
+              <input
+                id="new-sup-name"
+                type="text"
+                placeholder="เช่น แม็คโคร สาขาเพชรบุรี"
+                value={newSupName}
+                onChange={(e) => setNewSupName(e.target.value)}
                 disabled={supBusy}
-                onClick={() => setShowAddSupplier(false)}
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={supBusy}
-                onClick={() => void handleAddSupplier()}
-              >
-                <Icon name="save" />
-                {supBusy ? 'กำลังบันทึก…' : 'บันทึกร้านค้า'}
-              </button>
+                autoFocus
+              />
             </div>
           </div>
-        </div>
+          <div className="field">
+            <label htmlFor="new-sup-phone">เบอร์โทร (ไม่บังคับ)</label>
+            <div className="input">
+              <input
+                id="new-sup-phone"
+                type="tel"
+                placeholder="เช่น 081-234-5678"
+                value={newSupPhone}
+                onChange={(e) => setNewSupPhone(e.target.value)}
+                disabled={supBusy}
+              />
+            </div>
+          </div>
+          <div className="dialog-foot">
+            <button
+              type="button"
+              className="btn"
+              disabled={supBusy}
+              onClick={() => setShowAddSupplier(false)}
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={supBusy}
+              onClick={() => void handleAddSupplier()}
+            >
+              <Icon name="save" />
+              {supBusy ? 'กำลังบันทึก…' : 'บันทึกร้านค้า'}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {toast && (

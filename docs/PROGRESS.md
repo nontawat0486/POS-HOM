@@ -116,6 +116,13 @@
   - `dev/preview.ts`: เพิ่ม fixture วันนี้ครบทั้ง 4 แท็บ (กะเช้าปิดแล้ว + กะบ่ายเปิดอยู่, บิลเงินสด/PromptPay พร้อมอ้างอิงและคืนเงิน, ของเสีย/นับสต็อก, ประวัติยกเลิก/ส่วนลดจาก `สมชาย` และ `น้อย`) โดยคง fixture สเต็ป 2–6 เดิมครบถ้วน
 - Checklist ทดสอบก่อนเปิดใช้จริง (`docs/LAUNCH_CHECKLIST.md`): ครบทั้งระบบจริง (`<username>@homprippri.local`, Realtime, PromptPay 2 ธนาคาร, `print-bridge/`), ออฟไลน์ทั้งวัน, สองเครื่องพร้อมกัน, เครื่องพิมพ์/bridge ดับ + ตัดใบสั่ง 15 นาที + กู้คืน `printing`, และแท็บเล็ตแบตหมดกลางบิล
 
+## เก็บงาน Accessibility & UX Polish (4 ธ.ค. 2026 — จาก `.unslop-anything/visits/2026-12-04-2110-pos-app.md`)
+- เพิ่ม `<label htmlFor>` + `id` ครบทั้ง 4 ช่องเหตุผล (`VoidBillDialog.tsx`, `OrderDialogs.tsx`: `void-bill-reason`, `void-line-reason`, `discount-reason`, `cancel-bill-reason`)
+- ปรับโฟกัส `.input:focus-within` เป็น `outline: 3px solid var(--c-primary); outline-offset: 1px;`
+- เชื่อม URL hash (`#orders`, `#kds`, `#stock`, `#reports`, `#menu`, `#staff`, `#sync`, `#review`) ใน `App.tsx` โดยรักษา query string (`?db=pos-preview`), ตรวจสิทธิ์ตามบทบาท, และล้าง hash เมื่อล็อกหน้าจอ/สลับผู้ใช้เพื่อให้ผู้ใช้คนถัดไปเริ่มที่ `หน้าหลัก` เสมอ
+- แยกคอมโพเนนต์ `app/src/components/Modal.tsx` บน `<dialog>` มาตรฐาน (จัดการ `Escape`, คลิกฉากหลังแบบตรวจ `pointerdown` กันลากคลุมข้อความแล้วปิดพลาด, focus trap/restore อัตโนมัติ, พร้อม fallback `open` + `Escape` + CSS overlay สำหรับ WebView เก่าที่ไม่มี `showModal()`) แทน `<div className="overlay">` ทั้งหมดในแอป
+- ปรับขนาดตัวอักษรรอง `.tile-note` และ `.sb-who small` เป็น `var(--fs-body)` (`18px`), เพิ่ม `color-scheme: light`, `accent-color: var(--c-primary)`, `@media (prefers-reduced-motion: reduce)`, และใช้ `var(--shadow-1)` บน `.void-stamp`
+
 ## สิ่งที่ยังไม่ได้ทดสอบ
 - **flow จริงหลัง login ทั้งหมด**: สร้างร้าน, ตั้ง PIN, ล็อก/ปลดล็อก, ลงทะเบียนเครื่อง, เพิ่มพนักงาน, push/pull กับ Supabase จริง ยังไม่ได้ลองเพราะยังไม่มีผู้ใช้
 - `supabaseRemote.ts` ส่วนที่คุยกับ Supabase จริง (unit test ใช้ remote จำลอง ทดสอบเฉพาะ `classifyError`)

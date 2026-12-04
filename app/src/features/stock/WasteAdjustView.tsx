@@ -1,6 +1,7 @@
 // Step 6 Waste & Manual Stock Adjustment view (บันทึกของเสีย / ปรับยอด).
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { recordWasteOrAdjust } from '../../core'
 import { MAX_STOCK_QTY } from '../../lib/stockOps'
 import { formatQty, type StockSnapshot } from './stockFormat'
@@ -310,53 +311,48 @@ export function WasteAdjustView({ snap, initialItemId, initialReason, onBack, on
 
       {/* Confirmation dialog */}
       {showConfirm && selectedLevel && signedDelta !== null && (
-        <div
-          className="overlay"
-          onClick={(e) => e.target === e.currentTarget && !busy && setShowConfirm(false)}
-        >
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="ยืนยันการบันทึกสต็อก">
-            <h2 className={mode === 'waste' ? 'ink-danger' : undefined}>
-              {mode === 'waste' ? 'ยืนยันบันทึกของเสีย' : 'ยืนยันปรับยอดสต็อก'}
-            </h2>
-            <div className="stk-confirm-list">
-              <div className="stk-confirm-row">
-                <span>รายการ</span>
-                <strong>{selectedLevel.item.name}</strong>
-              </div>
-              <div className="stk-confirm-row">
-                <span>จำนวน</span>
-                <strong className={signedDelta < 0 ? 'ink-danger num' : 'stk-pos num'}>
-                  {signedDelta > 0 ? `+${formatQty(signedDelta)}` : formatQty(signedDelta)}{' '}
-                  {selectedLevel.item.unit}
-                </strong>
-              </div>
-              <div className="stk-confirm-row">
-                <span>ยอดคงเหลือใหม่</span>
-                <strong className="num">
-                  {formatQty(currentQty)} → {formatQty(afterQty)} {selectedLevel.item.unit}
-                </strong>
-              </div>
-              <div className="stk-confirm-row">
-                <span>เหตุผล</span>
-                <strong>{fullReason}</strong>
-              </div>
+        <Modal ariaLabel="ยืนยันการบันทึกสต็อก" busy={busy} onClose={() => setShowConfirm(false)}>
+          <h2 className={mode === 'waste' ? 'ink-danger' : undefined}>
+            {mode === 'waste' ? 'ยืนยันบันทึกของเสีย' : 'ยืนยันปรับยอดสต็อก'}
+          </h2>
+          <div className="stk-confirm-list">
+            <div className="stk-confirm-row">
+              <span>รายการ</span>
+              <strong>{selectedLevel.item.name}</strong>
             </div>
-            <div className="dialog-foot">
-              <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                className={mode === 'waste' ? 'btn btn-danger' : 'btn btn-primary'}
-                disabled={busy}
-                onClick={() => void handleConfirmSubmit()}
-              >
-                <Icon name="check" />
-                {busy ? 'กำลังบันทึก…' : 'ยืนยันบันทึก'}
-              </button>
+            <div className="stk-confirm-row">
+              <span>จำนวน</span>
+              <strong className={signedDelta < 0 ? 'ink-danger num' : 'stk-pos num'}>
+                {signedDelta > 0 ? `+${formatQty(signedDelta)}` : formatQty(signedDelta)}{' '}
+                {selectedLevel.item.unit}
+              </strong>
+            </div>
+            <div className="stk-confirm-row">
+              <span>ยอดคงเหลือใหม่</span>
+              <strong className="num">
+                {formatQty(currentQty)} → {formatQty(afterQty)} {selectedLevel.item.unit}
+              </strong>
+            </div>
+            <div className="stk-confirm-row">
+              <span>เหตุผล</span>
+              <strong>{fullReason}</strong>
             </div>
           </div>
-        </div>
+          <div className="dialog-foot">
+            <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              className={mode === 'waste' ? 'btn btn-danger' : 'btn btn-primary'}
+              disabled={busy}
+              onClick={() => void handleConfirmSubmit()}
+            >
+              <Icon name="check" />
+              {busy ? 'กำลังบันทึก…' : 'ยืนยันบันทึก'}
+            </button>
+          </div>
+        </Modal>
       )}
     </section>
   )

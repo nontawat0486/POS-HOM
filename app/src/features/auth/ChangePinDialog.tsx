@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { PinPad } from '../../components/PinPad'
 import type { LocalUser } from '../../db/schema'
 import { useOnline } from '../../hooks'
@@ -22,14 +23,6 @@ export function ChangePinDialog({ user, onClose, onSuccess }: Props) {
   const [stage, setStage] = useState<Stage>({ name: 'old' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [busy, onClose])
 
   async function submitConfirm(pin: string) {
     if (stage.name !== 'confirm') return
@@ -59,9 +52,8 @@ export function ChangePinDialog({ user, onClose, onSuccess }: Props) {
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="dialog dialog-pin t-center" role="dialog" aria-modal="true" aria-label="เปลี่ยน PIN">
-        {!online ? (
+    <Modal ariaLabel="เปลี่ยน PIN" busy={busy} onClose={onClose} className="dialog-pin t-center">
+      {!online ? (
           <>
             <h2>
               <Icon name="wifi-off" size={28} />
@@ -126,7 +118,6 @@ export function ChangePinDialog({ user, onClose, onSuccess }: Props) {
             onSubmit={(pin) => void submitConfirm(pin)}
           />
         )}
-      </div>
-    </div>
+    </Modal>
   )
 }

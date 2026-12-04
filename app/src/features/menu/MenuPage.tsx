@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { db } from '../../core'
 import type { LocalUser } from '../../db/schema'
 import { useOnline } from '../../hooks'
@@ -539,47 +540,44 @@ export function MenuPage({ user, onEditingChange }: Props) {
 
       {/* Category Add / Rename Modal */}
       {catModal && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && setCatModal(null)}>
-          <div
-            className="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={catModal.existing ? 'แก้ชื่อหมวดหมู่' : 'เพิ่มหมวดหมู่ใหม่'}
-          >
-            <h2>{catModal.existing ? 'แก้ชื่อหมวดหมู่' : 'เพิ่มหมวดหมู่ใหม่'}</h2>
-            <div className="dialog-stack">
-              <label className="field" htmlFor="catNameInput">
-                ชื่อหมวดหมู่
-                <span className="input">
-                  <input
-                    id="catNameInput"
-                    type="text"
-                    placeholder="เช่น กาแฟ, อาหารจานเดียว"
-                    autoFocus
-                    value={catModal.name}
-                    onChange={(e) => setCatModal({ ...catModal, name: e.target.value })}
-                    onKeyDown={(e) => e.key === 'Enter' && void submitCategory()}
-                  />
-                </span>
-              </label>
-              {catErr && (
-                <p className="error" role="alert">
-                  <Icon name="alert" />
-                  {catErr}
-                </p>
-              )}
-            </div>
-            <div className="dialog-foot">
-              <button type="button" className="btn" disabled={busy} onClick={() => setCatModal(null)}>
-                ยกเลิก
-              </button>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submitCategory()}>
-                <Icon name="check" />
-                บันทึก
-              </button>
-            </div>
+        <Modal
+          ariaLabel={catModal.existing ? 'แก้ชื่อหมวดหมู่' : 'เพิ่มหมวดหมู่ใหม่'}
+          busy={busy}
+          onClose={() => setCatModal(null)}
+        >
+          <h2>{catModal.existing ? 'แก้ชื่อหมวดหมู่' : 'เพิ่มหมวดหมู่ใหม่'}</h2>
+          <div className="dialog-stack">
+            <label className="field" htmlFor="catNameInput">
+              ชื่อหมวดหมู่
+              <span className="input">
+                <input
+                  id="catNameInput"
+                  type="text"
+                  placeholder="เช่น กาแฟ, อาหารจานเดียว"
+                  autoFocus
+                  value={catModal.name}
+                  onChange={(e) => setCatModal({ ...catModal, name: e.target.value })}
+                  onKeyDown={(e) => e.key === 'Enter' && void submitCategory()}
+                />
+              </span>
+            </label>
+            {catErr && (
+              <p className="error" role="alert">
+                <Icon name="alert" />
+                {catErr}
+              </p>
+            )}
           </div>
-        </div>
+          <div className="dialog-foot">
+            <button type="button" className="btn" disabled={busy} onClick={() => setCatModal(null)}>
+              ยกเลิก
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void submitCategory()}>
+              <Icon name="check" />
+              บันทึก
+            </button>
+          </div>
+        </Modal>
       )}
 
       {/* Category Delete Confirmation */}

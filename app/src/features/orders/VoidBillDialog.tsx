@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { voidBill } from '../../core'
 import { useOnline } from '../../hooks'
 import { toSatang } from '../../lib/money'
@@ -42,14 +43,6 @@ export function VoidBillDialog({ order, payments, tablesById, onCancel, onVoided
   const cashWillRefund = hasCash || (hasPromptPay && ppRefundMethod === 'cash')
   const paidTotalSatang = takes.reduce((sum, p) => sum + toSatang(p.amount), 0) || toSatang(order.total ?? 0)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [busy, onCancel])
-
   async function submit() {
     const r = reason.trim()
     if (!r) {
@@ -69,9 +62,8 @@ export function VoidBillDialog({ order, payments, tablesById, onCancel, onVoided
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ยืนยันยกเลิกบิลที่จ่ายแล้ว (Void)">
-        <h2 className="ink-danger">
+    <Modal ariaLabel="ยืนยันยกเลิกบิลที่จ่ายแล้ว (Void)" busy={busy} onClose={onCancel}>
+      <h2 className="ink-danger">
           <Icon name="alert" size={28} />
           ยืนยันยกเลิกบิลที่จ่ายแล้ว (Void)
         </h2>
@@ -93,9 +85,9 @@ export function VoidBillDialog({ order, payments, tablesById, onCancel, onVoided
         </div>
 
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+          <label htmlFor="void-bill-reason" style={{ display: 'block', fontWeight: 700, marginBottom: 4 }}>
             เหตุผลที่ยกเลิกบิล <span className="ink-danger">*</span>
-          </div>
+          </label>
           <div className="reason-chips">
             {VOID_BILL_REASONS.map((chip) => (
               <button
@@ -113,6 +105,7 @@ export function VoidBillDialog({ order, payments, tablesById, onCancel, onVoided
           </div>
           <div className="input">
             <input
+              id="void-bill-reason"
               type="text"
               value={reason}
               placeholder="พิมพ์เหตุผลที่ยกเลิกบิล (บังคับกรอก)"
@@ -190,7 +183,6 @@ export function VoidBillDialog({ order, payments, tablesById, onCancel, onVoided
             ยืนยันยกเลิกบิลและคืนเงิน
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { toBaht, toSatang } from '../../lib/money'
 import { uuidv7 } from '../../lib/uuid'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -313,14 +314,12 @@ export function ModifiersTab({ storeId, data, onSaved }: Props) {
 
       {/* Group Modal */}
       {grpModal && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && setGrpModal(null)}>
-          <div
-            className="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={grpModal.existing ? 'แก้ไขกลุ่มตัวเลือก' : 'เพิ่มกลุ่มตัวเลือกใหม่'}
-          >
-            <h2>{grpModal.existing ? 'แก้ไขกลุ่มตัวเลือก' : 'เพิ่มกลุ่มตัวเลือกใหม่'}</h2>
+        <Modal
+          ariaLabel={grpModal.existing ? 'แก้ไขกลุ่มตัวเลือก' : 'เพิ่มกลุ่มตัวเลือกใหม่'}
+          busy={busy}
+          onClose={() => setGrpModal(null)}
+        >
+          <h2>{grpModal.existing ? 'แก้ไขกลุ่มตัวเลือก' : 'เพิ่มกลุ่มตัวเลือกใหม่'}</h2>
             <div className="dialog-stack">
               <label className="field" htmlFor="grpName">
                 ชื่อกลุ่มตัวเลือก
@@ -398,22 +397,19 @@ export function ModifiersTab({ storeId, data, onSaved }: Props) {
                 บันทึก
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Modifier + Effects Modal */}
       {modModal && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && setModModal(null)}>
-          <div
-            className="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={modModal.existing ? 'แก้ไขตัวเลือก' : 'เพิ่มตัวเลือกใหม่'}
-          >
-            <h2>
-              {modModal.existing ? 'แก้ไขตัวเลือก' : 'เพิ่มตัวเลือกใหม่'} ({modModal.group.name})
-            </h2>
+        <Modal
+          ariaLabel={modModal.existing ? 'แก้ไขตัวเลือก' : 'เพิ่มตัวเลือกใหม่'}
+          busy={busy}
+          onClose={() => setModModal(null)}
+        >
+          <h2>
+            {modModal.existing ? 'แก้ไขตัวเลือก' : 'เพิ่มตัวเลือกใหม่'} ({modModal.group.name})
+          </h2>
             <div className="dialog-stack">
               <div className="form-grid">
                 <label className="field" htmlFor="modName">
@@ -616,8 +612,7 @@ export function ModifiersTab({ storeId, data, onSaved }: Props) {
                 บันทึก
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {confirmDelete?.kind === 'group' && (

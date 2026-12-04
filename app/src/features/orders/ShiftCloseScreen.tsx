@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import type { DeviceInfo, LocalUser } from '../../db/schema'
 import { calcCashVarianceSatang, calcShiftSummary } from '../../lib/orderCommands'
 import { bahtFull, bahtShort, parsePriceSatang } from '../menu/menu'
@@ -305,49 +306,47 @@ export function ShiftCloseScreen({ user, device, snap, onBack }: Props) {
       </div>
 
       {showConfirm && parsedCounted !== null && (
-        <div className="overlay" onClick={(e) => e.target === e.currentTarget && !busy && setShowConfirm(false)}>
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="ยืนยันปิดกะการทำงาน">
-            <h2>ยืนยันปิดกะการทำงาน</h2>
-            <div className="sub-box">
-              <div className="sum-row">
-                <span>ยอดที่ควรมี</span>
-                <strong className="num">{bahtFull(summary.expectedCashSatang)}</strong>
-              </div>
-              <div className="sum-row">
-                <span>ยอดที่นับได้จริง</span>
-                <strong className="num">{bahtFull(countedSatang)}</strong>
-              </div>
-              <div className="sum-row">
-                <span>ส่วนต่าง</span>
-                <strong className="num">
-                  {countedSatang - summary.expectedCashSatang === 0
-                    ? '฿0.00 (ครบพอดี)'
-                    : countedSatang - summary.expectedCashSatang > 0
-                      ? `+${bahtFull(countedSatang - summary.expectedCashSatang)} (เกิน)`
-                      : `${bahtFull(countedSatang - summary.expectedCashSatang)} (ขาด)`}
-                </strong>
-              </div>
+        <Modal ariaLabel="ยืนยันปิดกะการทำงาน" busy={busy} onClose={() => setShowConfirm(false)}>
+          <h2>ยืนยันปิดกะการทำงาน</h2>
+          <div className="sub-box">
+            <div className="sum-row">
+              <span>ยอดที่ควรมี</span>
+              <strong className="num">{bahtFull(summary.expectedCashSatang)}</strong>
             </div>
-            <div className="warnbox">
-              <Icon name="alert" />
-              <span>เมื่อยืนยันปิดกะแล้ว จะไม่สามารถแก้ไขยอดของกะนี้ได้</span>
+            <div className="sum-row">
+              <span>ยอดที่นับได้จริง</span>
+              <strong className="num">{bahtFull(countedSatang)}</strong>
             </div>
-            <div className="dialog-foot">
-              <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
-                กลับไปตรวจใหม่
-              </button>
-              <button
-                type="button"
-                className={countedSatang < summary.expectedCashSatang ? 'btn btn-danger' : 'btn btn-primary'}
-                disabled={busy}
-                onClick={() => void confirmClose()}
-              >
-                <Icon name="check" />
-                ยืนยันปิดกะ
-              </button>
+            <div className="sum-row">
+              <span>ส่วนต่าง</span>
+              <strong className="num">
+                {countedSatang - summary.expectedCashSatang === 0
+                  ? '฿0.00 (ครบพอดี)'
+                  : countedSatang - summary.expectedCashSatang > 0
+                    ? `+${bahtFull(countedSatang - summary.expectedCashSatang)} (เกิน)`
+                    : `${bahtFull(countedSatang - summary.expectedCashSatang)} (ขาด)`}
+              </strong>
             </div>
           </div>
-        </div>
+          <div className="warnbox">
+            <Icon name="alert" />
+            <span>เมื่อยืนยันปิดกะแล้ว จะไม่สามารถแก้ไขยอดของกะนี้ได้</span>
+          </div>
+          <div className="dialog-foot">
+            <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
+              กลับไปตรวจใหม่
+            </button>
+            <button
+              type="button"
+              className={countedSatang < summary.expectedCashSatang ? 'btn btn-danger' : 'btn btn-primary'}
+              disabled={busy}
+              onClick={() => void confirmClose()}
+            >
+              <Icon name="check" />
+              ยืนยันปิดกะ
+            </button>
+          </div>
+        </Modal>
       )}
     </section>
   )

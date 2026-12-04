@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { bahtFull, bahtShort, parsePriceSatang } from '../menu/menu'
 import type { DiningTable, OrderLine } from './ordersData'
 
@@ -28,76 +29,75 @@ export function VoidLineDialog(props: {
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ยกเลิกรายการ">
-        <h2 className="ink-danger">
-          <Icon name="alert" size={28} />
-          ยกเลิกรายการที่ส่งครัวแล้ว
-        </h2>
-        <p style={{ fontWeight: 700 }}>{props.lineTitle}</p>
+    <Modal ariaLabel="ยกเลิกรายการ" busy={props.busy} onClose={props.onCancel}>
+      <h2 className="ink-danger">
+        <Icon name="alert" size={28} />
+        ยกเลิกรายการที่ส่งครัวแล้ว
+      </h2>
+      <p style={{ fontWeight: 700 }}>{props.lineTitle}</p>
 
-        {isSentBeforeCook ? (
-          <div className="infobox">
-            <Icon name="info" />
-            <span>รายการนี้ยังไม่เริ่มทำ ระบบจะคืนสต็อกวัตถุดิบให้อัตโนมัติ</span>
-          </div>
-        ) : (
-          <div className="warnbox">
-            <Icon name="alert" />
-            <span>ครัวเริ่มทำแล้ว ระบบจะไม่คืนสต็อก และจะบันทึกเป็นของเสีย</span>
-          </div>
-        )}
+      {isSentBeforeCook ? (
+        <div className="infobox">
+          <Icon name="info" />
+          <span>รายการนี้ยังไม่เริ่มทำ ระบบจะคืนสต็อกวัตถุดิบให้อัตโนมัติ</span>
+        </div>
+      ) : (
+        <div className="warnbox">
+          <Icon name="alert" />
+          <span>ครัวเริ่มทำแล้ว ระบบจะไม่คืนสต็อก และจะบันทึกเป็นของเสีย</span>
+        </div>
+      )}
 
-        <div>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            เหตุผลที่ยกเลิกรายการ <span className="ink-danger">*</span>
-          </div>
-          <div className="reason-chips">
-            {VOID_LINE_REASONS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                className={reason === chip ? 'reason-chip on' : 'reason-chip'}
-                onClick={() => {
-                  setReason(chip)
-                  setErr(null)
-                }}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-          <div className="input">
-            <input
-              type="text"
-              value={reason}
-              placeholder="พิมพ์เหตุผลเพิ่มเติม"
-              onChange={(e) => {
-                setReason(e.target.value)
+      <div>
+        <label htmlFor="void-line-reason" style={{ display: 'block', fontWeight: 700, marginBottom: 4 }}>
+          เหตุผลที่ยกเลิกรายการ <span className="ink-danger">*</span>
+        </label>
+        <div className="reason-chips">
+          {VOID_LINE_REASONS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              className={reason === chip ? 'reason-chip on' : 'reason-chip'}
+              onClick={() => {
+                setReason(chip)
                 setErr(null)
               }}
-            />
-          </div>
+            >
+              {chip}
+            </button>
+          ))}
         </div>
-
-        {err && (
-          <p className="error" role="alert">
-            <Icon name="alert" />
-            {err}
-          </p>
-        )}
-
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            กลับไป
-          </button>
-          <button type="button" className="btn btn-danger" disabled={props.busy || !reason.trim()} onClick={submit}>
-            <Icon name="trash" />
-            ยืนยันยกเลิกรายการ
-          </button>
+        <div className="input">
+          <input
+            id="void-line-reason"
+            type="text"
+            value={reason}
+            placeholder="พิมพ์เหตุผลเพิ่มเติม"
+            onChange={(e) => {
+              setReason(e.target.value)
+              setErr(null)
+            }}
+          />
         </div>
       </div>
-    </div>
+
+      {err && (
+        <p className="error" role="alert">
+          <Icon name="alert" />
+          {err}
+        </p>
+      )}
+
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          กลับไป
+        </button>
+        <button type="button" className="btn btn-danger" disabled={props.busy || !reason.trim()} onClick={submit}>
+          <Icon name="trash" />
+          ยืนยันยกเลิกรายการ
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -142,12 +142,11 @@ export function DiscountDialog(props: {
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ส่วนลด">
-        <h2>
-          <Icon name="percent" size={26} />
-          กำหนดส่วนลดบิล
-        </h2>
+    <Modal ariaLabel="ส่วนลด" busy={props.busy} onClose={props.onCancel}>
+      <h2>
+        <Icon name="percent" size={26} />
+        กำหนดส่วนลดบิล
+      </h2>
         <p className="muted num">ยอดรวมรายการ {bahtFull(props.subtotalSatang)}</p>
 
         <div className="pills">
@@ -200,9 +199,9 @@ export function DiscountDialog(props: {
         </label>
 
         <div>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+          <label htmlFor="discount-reason" style={{ display: 'block', fontWeight: 700, marginBottom: 4 }}>
             เหตุผลที่ให้ส่วนลด {needsReason && <span className="ink-danger">*</span>}
-          </div>
+          </label>
           <div className="reason-chips">
             {DISCOUNT_REASONS.map((chip) => (
               <button
@@ -220,6 +219,7 @@ export function DiscountDialog(props: {
           </div>
           <div className="input">
             <input
+              id="discount-reason"
               type="text"
               value={reason}
               placeholder="ระบุเหตุผล"
@@ -259,8 +259,7 @@ export function DiscountDialog(props: {
             บันทึกส่วนลด
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -275,81 +274,80 @@ export function CancelBillDialog(props: {
   const [err, setErr] = useState<string | null>(null)
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ยกเลิกบิล">
-        <h2 className="ink-danger">
-          <Icon name="alert" size={28} />
-          ยืนยันยกเลิกบิล {props.billNo}
-        </h2>
-        <p>การยกเลิกบิลจะปิดบิลนี้ทันที และเก็บประวัติให้เจ้าของร้านตรวจสอบได้</p>
-        {props.hasPreparingPlus && (
-          <div className="warnbox">
-            <Icon name="alert" />
-            <span>มีรายการที่ครัวกำลังทำหรือทำเสร็จแล้ว ระบบจะไม่คืนสต็อกของรายการนั้นและจะบันทึกเป็นของเสีย</span>
-          </div>
-        )}
+    <Modal ariaLabel="ยกเลิกบิล" busy={props.busy} onClose={props.onCancel}>
+      <h2 className="ink-danger">
+        <Icon name="alert" size={28} />
+        ยืนยันยกเลิกบิล {props.billNo}
+      </h2>
+      <p>การยกเลิกบิลจะปิดบิลนี้ทันที และเก็บประวัติให้เจ้าของร้านตรวจสอบได้</p>
+      {props.hasPreparingPlus && (
+        <div className="warnbox">
+          <Icon name="alert" />
+          <span>มีรายการที่ครัวกำลังทำหรือทำเสร็จแล้ว ระบบจะไม่คืนสต็อกของรายการนั้นและจะบันทึกเป็นของเสีย</span>
+        </div>
+      )}
 
-        <div>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            เหตุผลที่ยกเลิกบิล <span className="ink-danger">*</span>
-          </div>
-          <div className="reason-chips">
-            {CANCEL_BILL_REASONS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                className={reason === chip ? 'reason-chip on' : 'reason-chip'}
-                onClick={() => {
-                  setReason(chip)
-                  setErr(null)
-                }}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-          <div className="input">
-            <input
-              type="text"
-              value={reason}
-              placeholder="พิมพ์เหตุผลในการยกเลิกบิล"
-              onChange={(e) => {
-                setReason(e.target.value)
+      <div>
+        <label htmlFor="cancel-bill-reason" style={{ display: 'block', fontWeight: 700, marginBottom: 4 }}>
+          เหตุผลที่ยกเลิกบิล <span className="ink-danger">*</span>
+        </label>
+        <div className="reason-chips">
+          {CANCEL_BILL_REASONS.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              className={reason === chip ? 'reason-chip on' : 'reason-chip'}
+              onClick={() => {
+                setReason(chip)
                 setErr(null)
               }}
-            />
-          </div>
+            >
+              {chip}
+            </button>
+          ))}
         </div>
-
-        {err && (
-          <p className="error" role="alert">
-            <Icon name="alert" />
-            {err}
-          </p>
-        )}
-
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            ไม่ยกเลิก
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={props.busy || !reason.trim()}
-            onClick={() => {
-              if (!reason.trim()) {
-                setErr('กรุณาระบุเหตุผล')
-                return
-              }
-              props.onConfirm(reason.trim())
+        <div className="input">
+          <input
+            id="cancel-bill-reason"
+            type="text"
+            value={reason}
+            placeholder="พิมพ์เหตุผลในการยกเลิกบิล"
+            onChange={(e) => {
+              setReason(e.target.value)
+              setErr(null)
             }}
-          >
-            <Icon name="trash" />
-            ยืนยันยกเลิกบิล
-          </button>
+          />
         </div>
       </div>
-    </div>
+
+      {err && (
+        <p className="error" role="alert">
+          <Icon name="alert" />
+          {err}
+        </p>
+      )}
+
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          ไม่ยกเลิก
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={props.busy || !reason.trim()}
+          onClick={() => {
+            if (!reason.trim()) {
+              setErr('กรุณาระบุเหตุผล')
+              return
+            }
+            props.onConfirm(reason.trim())
+          }}
+        >
+          <Icon name="trash" />
+          ยืนยันยกเลิกบิล
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -360,36 +358,34 @@ export function MoveTableDialog(props: {
   onConfirm: (tableId: string) => void
 }) {
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ย้ายโต๊ะ">
-        <h2>
-          <Icon name="move" size={26} />
-          เลือกโต๊ะปลายทางที่ว่าง
-        </h2>
-        {props.vacantTables.length === 0 ? (
-          <p className="muted">ขณะนี้ไม่มีโต๊ะว่างให้ย้าย</p>
-        ) : (
-          <div className="choice-3">
-            {props.vacantTables.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="opt"
-                disabled={props.busy}
-                onClick={() => props.onConfirm(t.id)}
-              >
-                {t.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            ยกเลิก
-          </button>
+    <Modal ariaLabel="ย้ายโต๊ะ" busy={props.busy} onClose={props.onCancel}>
+      <h2>
+        <Icon name="move" size={26} />
+        เลือกโต๊ะปลายทางที่ว่าง
+      </h2>
+      {props.vacantTables.length === 0 ? (
+        <p className="muted">ขณะนี้ไม่มีโต๊ะว่างให้ย้าย</p>
+      ) : (
+        <div className="choice-3">
+          {props.vacantTables.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="opt"
+              disabled={props.busy}
+              onClick={() => props.onConfirm(t.id)}
+            >
+              {t.name}
+            </button>
+          ))}
         </div>
+      )}
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          ยกเลิก
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -421,41 +417,39 @@ export function PreorderDialog(props: {
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="สั่งล่วงหน้า">
-        <h2>
-          <Icon name="calendar" size={26} />
-          เปิดบิลสั่งล่วงหน้า
-        </h2>
-        <label className="field">
-          <span>ชื่อลูกค้า</span>
-          <div className="input">
-            <input type="text" value={name} placeholder="เช่น คุณมานะ" onChange={(e) => setName(e.target.value)} />
-          </div>
-        </label>
-        <label className="field">
-          <span>เวลารับอาหาร</span>
-          <div className="input">
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-          </div>
-        </label>
-        {err && (
-          <p className="error" role="alert">
-            <Icon name="alert" />
-            {err}
-          </p>
-        )}
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            ยกเลิก
-          </button>
-          <button type="button" className="btn btn-primary" disabled={props.busy} onClick={submit}>
-            <Icon name="check" />
-            เปิดบิลสั่งล่วงหน้า
-          </button>
+    <Modal ariaLabel="สั่งล่วงหน้า" busy={props.busy} onClose={props.onCancel}>
+      <h2>
+        <Icon name="calendar" size={26} />
+        เปิดบิลสั่งล่วงหน้า
+      </h2>
+      <label className="field">
+        <span>ชื่อลูกค้า</span>
+        <div className="input">
+          <input type="text" value={name} placeholder="เช่น คุณมานะ" onChange={(e) => setName(e.target.value)} />
         </div>
+      </label>
+      <label className="field">
+        <span>เวลารับอาหาร</span>
+        <div className="input">
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        </div>
+      </label>
+      {err && (
+        <p className="error" role="alert">
+          <Icon name="alert" />
+          {err}
+        </p>
+      )}
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          ยกเลิก
+        </button>
+        <button type="button" className="btn btn-primary" disabled={props.busy} onClick={submit}>
+          <Icon name="check" />
+          เปิดบิลสั่งล่วงหน้า
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -477,61 +471,59 @@ export function OpenShiftDialog(props: {
   }
 
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="เปิดกะการทำงาน">
-        <h2>
-          <Icon name="cash" size={26} />
-          เปิดกะการทำงาน
-        </h2>
-        <div className="pills">
-          {['1000', '2000', '3000'].map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={text === v ? 'pill on' : 'pill'}
-              onClick={() => {
-                setText(v)
-                setErr(null)
-              }}
-            >
-              {bahtShort(Number(v) * 100)}
-            </button>
-          ))}
-        </div>
-        <label className="field">
-          <span>เงินทอนตั้งต้นในลิ้นชัก (บาท)</span>
-          <div className="input">
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value)
-                setErr(null)
-              }}
-            />
-            <span className="unit-tag">บาท</span>
-          </div>
-        </label>
-        {err && (
-          <p className="error" role="alert">
-            <Icon name="alert" />
-            {err}
-          </p>
-        )}
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            ยกเลิก
+    <Modal ariaLabel="เปิดกะการทำงาน" busy={props.busy} onClose={props.onCancel}>
+      <h2>
+        <Icon name="cash" size={26} />
+        เปิดกะการทำงาน
+      </h2>
+      <div className="pills">
+        {['1000', '2000', '3000'].map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={text === v ? 'pill on' : 'pill'}
+            onClick={() => {
+              setText(v)
+              setErr(null)
+            }}
+          >
+            {bahtShort(Number(v) * 100)}
           </button>
-          <button type="button" className="btn btn-primary" disabled={props.busy || satang === null} onClick={submit}>
-            <Icon name="check" />
-            ยืนยันเปิดกะ
-          </button>
-        </div>
+        ))}
       </div>
-    </div>
+      <label className="field">
+        <span>เงินทอนตั้งต้นในลิ้นชัก (บาท)</span>
+        <div className="input">
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              setErr(null)
+            }}
+          />
+          <span className="unit-tag">บาท</span>
+        </div>
+      </label>
+      {err && (
+        <p className="error" role="alert">
+          <Icon name="alert" />
+          {err}
+        </p>
+      )}
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          ยกเลิก
+        </button>
+        <button type="button" className="btn btn-primary" disabled={props.busy || satang === null} onClick={submit}>
+          <Icon name="check" />
+          ยืนยันเปิดกะ
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -542,23 +534,21 @@ export function SendBeforePayDialog(props: {
   onSendAndPay: () => void
 }) {
   return (
-    <div className="overlay" onClick={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label="ยังมีรายการยังไม่ส่งครัว">
-        <h2>
-          <Icon name="alert" size={28} />
-          ยังมี {props.unsentCount} รายการที่ยังไม่ส่งครัว
-        </h2>
-        <p>ต้องการส่งรายการใหม่เข้าครัวก่อนรับชำระเงิน หรือกลับไปตรวจสอบรายการก่อน?</p>
-        <div className="dialog-foot">
-          <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
-            กลับไปตรวจบิล
-          </button>
-          <button type="button" className="btn btn-primary" disabled={props.busy} onClick={props.onSendAndPay}>
-            <Icon name="send" />
-            ส่งเข้าครัวแล้วไปชำระเงิน
-          </button>
-        </div>
+    <Modal ariaLabel="ยังมีรายการยังไม่ส่งครัว" busy={props.busy} onClose={props.onCancel}>
+      <h2>
+        <Icon name="alert" size={28} />
+        ยังมี {props.unsentCount} รายการที่ยังไม่ส่งครัว
+      </h2>
+      <p>ต้องการส่งรายการใหม่เข้าครัวก่อนรับชำระเงิน หรือกลับไปตรวจสอบรายการก่อน?</p>
+      <div className="dialog-foot">
+        <button type="button" className="btn" disabled={props.busy} onClick={props.onCancel}>
+          กลับไปตรวจบิล
+        </button>
+        <button type="button" className="btn btn-primary" disabled={props.busy} onClick={props.onSendAndPay}>
+          <Icon name="send" />
+          ส่งเข้าครัวแล้วไปชำระเงิน
+        </button>
       </div>
-    </div>
+    </Modal>
   )
 }

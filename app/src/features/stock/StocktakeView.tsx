@@ -1,6 +1,7 @@
 // Step 6 Closing Stocktake view (นับสต็อกปิดร้าน).
 import { useMemo, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { Modal } from '../../components/Modal'
 import { recordStocktake } from '../../core'
 import { localTodayIso, MAX_STOCK_QTY } from '../../lib/stockOps'
 import { formatQty, type StockSnapshot } from './stockFormat'
@@ -219,54 +220,49 @@ export function StocktakeView({ snap, onBack, onSaved }: Props) {
 
       {/* Confirmation dialog */}
       {showConfirm && (
-        <div
-          className="overlay"
-          onClick={(e) => e.target === e.currentTarget && !busy && setShowConfirm(false)}
-        >
-          <div className="dialog" role="dialog" aria-modal="true" aria-label="ยืนยันผลนับสต็อก">
-            <h2>ยืนยันผลนับสต็อกปิดร้าน</h2>
-            {diffRows.length === 0 ? (
+        <Modal ariaLabel="ยืนยันผลนับสต็อก" busy={busy} onClose={() => setShowConfirm(false)}>
+          <h2>ยืนยันผลนับสต็อกปิดร้าน</h2>
+          {diffRows.length === 0 ? (
+            <p>
+              นับครบ <strong className="num">{countedRows.length}</strong> รายการ ยอดตรงกับระบบทั้งหมด
+              ต้องการบันทึกผลนับสต็อกใช่ไหม?
+            </p>
+          ) : (
+            <>
               <p>
-                นับครบ <strong className="num">{countedRows.length}</strong> รายการ ยอดตรงกับระบบทั้งหมด
-                ต้องการบันทึกผลนับสต็อกใช่ไหม?
+                พบส่วนต่าง <strong className="num">{diffRows.length}</strong> รายการจากที่นับทั้งหมด{' '}
+                <strong className="num">{countedRows.length}</strong> รายการ:
               </p>
-            ) : (
-              <>
-                <p>
-                  พบส่วนต่าง <strong className="num">{diffRows.length}</strong> รายการจากที่นับทั้งหมด{' '}
-                  <strong className="num">{countedRows.length}</strong> รายการ:
-                </p>
-                <div className="stk-confirm-list">
-                  {diffRows.map((r) => (
-                    <div key={r.level.stockItemId} className="stk-confirm-row">
-                      <span>{r.level.item.name}</span>
-                      <span className="num">
-                        {formatQty(r.level.qty)} → <strong>{formatQty(r.countedQty!)}</strong> {r.level.item.unit}{' '}
-                        <span className={r.diff! > 0 ? 'stk-pos' : 'ink-danger'}>
-                          ({r.diff! > 0 ? `+${formatQty(r.diff!)}` : formatQty(r.diff!)})
-                        </span>
+              <div className="stk-confirm-list">
+                {diffRows.map((r) => (
+                  <div key={r.level.stockItemId} className="stk-confirm-row">
+                    <span>{r.level.item.name}</span>
+                    <span className="num">
+                      {formatQty(r.level.qty)} → <strong>{formatQty(r.countedQty!)}</strong> {r.level.item.unit}{' '}
+                      <span className={r.diff! > 0 ? 'stk-pos' : 'ink-danger'}>
+                        ({r.diff! > 0 ? `+${formatQty(r.diff!)}` : formatQty(r.diff!)})
                       </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-            <div className="dialog-foot">
-              <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
-                กลับไปตรวจอีกครั้ง
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={() => void handleConfirmSubmit()}
-              >
-                <Icon name="check" />
-                {busy ? 'กำลังบันทึก…' : 'ยืนยันบันทึกการปรับยอด'}
-              </button>
-            </div>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="dialog-foot">
+            <button type="button" className="btn" disabled={busy} onClick={() => setShowConfirm(false)}>
+              กลับไปตรวจอีกครั้ง
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void handleConfirmSubmit()}
+            >
+              <Icon name="check" />
+              {busy ? 'กำลังบันทึก…' : 'ยืนยันบันทึกการปรับยอด'}
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </section>
   )
