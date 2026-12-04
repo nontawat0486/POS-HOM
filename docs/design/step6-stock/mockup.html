@@ -1,0 +1,1898 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POS-HOM Step 6 Mockup — หอมพริบพรี (ระบบสต็อก)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Noto+Sans+Thai+Looped:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Brand tokens matching app/src/styles.css ("หอมพริบพรี") */
+    :root {
+      --c-primary: #1e7a8c;
+      --c-primary-dark: #145866;
+      --c-primary-tint: #e1f3f2;
+      --c-teal: #29b4ad;
+      --c-gold: #d4b13f;
+      --c-gold-tint: #fbf3d7;
+      --c-bg: #f6f9fa;
+      --c-surface: #ffffff;
+      --c-ink: #15282c;
+      --c-muted: #4a5f63;
+      --c-line: #d3e0df;
+      --c-line-strong: #738a8d;
+      --c-disabled-bg: #e6eceb;
+      --c-success: #1d7a46;
+      --c-success-bg: #e2f3e8;
+      --c-warning: #8f4700;
+      --c-warning-bg: #ffeacc;
+      --c-danger: #b42318;
+      --c-danger-bg: #fde4e1;
+
+      --font-head: 'Mitr', 'Noto Sans Thai Looped', 'Leelawadee UI', system-ui, sans-serif;
+      --font-body: 'Noto Sans Thai Looped', 'Noto Sans Thai', 'Leelawadee UI', system-ui, sans-serif;
+      --fs-body: 18px;
+      --fs-btn: 20px;
+      --fs-lg: 22px;
+      --fs-val: 26px;
+      --fs-h2: 24px;
+      --fs-h1: 28px;
+      --fs-money: 32px;
+
+      --sp-2: 8px;
+      --sp-3: 12px;
+      --sp-4: 16px;
+      --sp-5: 24px;
+      --r-sm: 10px;
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-dialog: 24px;
+      --r-pill: 999px;
+      --shadow-1: 0 1px 2px rgba(21, 40, 44, 0.06), 0 4px 12px rgba(21, 40, 44, 0.06);
+      --shadow-2: 0 16px 40px rgba(21, 40, 44, 0.22);
+      --shadow-btn: 0 3px 0 var(--c-primary-dark);
+      --shadow-btn-success: 0 3px 0 #12522e;
+      --shadow-btn-danger: 0 3px 0 #7d1810;
+      --tap: 56px;
+      --tap-main: 64px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-body);
+      font-size: var(--fs-body);
+      line-height: 1.45;
+      color: var(--c-ink);
+      background: var(--c-bg);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    h1, h2, h3 { font-family: var(--font-head); font-weight: 500; margin: 0; }
+    h1 { font-size: var(--fs-h1); line-height: 1.25; }
+    h2 { font-size: var(--fs-h2); line-height: 1.3; }
+    p { margin: 0; }
+
+    .i {
+      width: 22px; height: 22px; flex: none;
+      stroke: currentColor; fill: none;
+      stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
+    }
+
+    /* Demo switcher strip (hidden when ?clean=1) */
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--c-ink);
+      color: #fff;
+      font-size: 15px;
+      flex-wrap: wrap;
+    }
+    body.clean-mode .demo-bar { display: none; }
+    .demo-bar .demo-label {
+      font-family: var(--font-head);
+      color: var(--c-gold);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .demo-btn {
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: inherit;
+      font-size: 15px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .demo-btn.on {
+      background: var(--c-primary);
+      border-color: var(--c-teal);
+      font-weight: 700;
+    }
+    .demo-sep { flex: 1; }
+    .demo-toggle {
+      border: 1px solid rgba(255,255,255,0.32);
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .demo-toggle.warn { background: var(--c-warning); border-color: #ffb86c; }
+
+    /* Shell */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 42px);
+    }
+    body.clean-mode .shell { height: 100vh; }
+
+    /* StatusBar */
+    .sbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--c-surface);
+      border-bottom: 4px solid var(--c-gold);
+      box-shadow: 0 2px 6px rgba(21, 40, 44, 0.06);
+      flex: none;
+    }
+    .brand-mark { display: flex; align-items: center; gap: 8px; flex: none; }
+    .brand-emblem {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      background: var(--c-primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--c-gold);
+    }
+    .brand-name {
+      font-family: var(--font-head);
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--c-primary-dark);
+      line-height: 1.1;
+    }
+    .brand-sub { font-size: 13px; color: var(--c-muted); line-height: 1; }
+    .sb-spacer { flex: 1; }
+    .sb-chips { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 40px; padding: 0 14px;
+      border-radius: var(--r-pill);
+      background: var(--c-bg); border: 1px solid var(--c-line);
+      font-weight: 600; font-size: 17px; white-space: nowrap; color: var(--c-ink);
+    }
+    .chip-ok { background: var(--c-success-bg); color: var(--c-success); border-color: transparent; }
+    .chip-warn { background: var(--c-warning-bg); color: var(--c-warning); border-color: transparent; }
+    .live-dot {
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--c-success); flex: none;
+    }
+    .chip-warn .live-dot { background: var(--c-warning); }
+    .sb-user { display: flex; align-items: center; gap: 10px; flex: none; }
+    .sb-who { display: flex; flex-direction: column; text-align: right; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+    .sb-who small { font-weight: 600; font-size: 15px; color: var(--c-primary-dark); }
+    .avatar-sm {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--c-primary-tint); color: var(--c-primary-dark);
+      display: grid; place-items: center;
+      font-family: var(--font-head); font-size: 20px; font-weight: 500;
+    }
+
+    /* Buttons (>= 56px, primary >= 64px) */
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid var(--c-primary-dark);
+      outline-offset: 2px;
+    }
+    .btn {
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: var(--fs-btn);
+      min-height: var(--tap);
+      min-width: var(--tap);
+      padding: 0 18px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      color: var(--c-primary-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .btn:active:not(:disabled) { transform: translateY(2px); }
+    .btn:disabled {
+      background: var(--c-disabled-bg);
+      border-color: var(--c-disabled-bg);
+      color: var(--c-muted);
+      box-shadow: none;
+    }
+    .btn-primary {
+      min-height: var(--tap-main);
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+    .btn-danger {
+      min-height: var(--tap-main);
+      background: var(--c-danger);
+      border-color: var(--c-danger);
+      color: #fff;
+      box-shadow: var(--shadow-btn-danger);
+    }
+    .btn-danger-outline {
+      border-color: var(--c-danger);
+      color: var(--c-danger);
+      background: #fff;
+    }
+    .btn-soft {
+      border-color: var(--c-line-strong);
+      background: var(--c-bg);
+      color: var(--c-ink);
+    }
+    .btn-icon {
+      width: var(--tap);
+      height: var(--tap);
+      padding: 0;
+    }
+
+    /* Badges (>= 18px) */
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 12px;
+      border-radius: var(--r-pill);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--c-success-bg); color: var(--c-success); }
+    .badge-warn { background: var(--c-warning-bg); color: var(--c-warning); }
+    .badge-danger { background: var(--c-danger-bg); color: var(--c-danger); }
+    .badge-teal { background: var(--c-primary-tint); color: var(--c-primary-dark); }
+    .badge-gold { background: var(--c-gold-tint); color: var(--c-ink); border: 1px solid #dfc46a; }
+    .badge-neutral { background: var(--c-disabled-bg); color: var(--c-muted); }
+
+    /* Content */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px 24px;
+    }
+    .page-wrap { max-width: 988px; margin: 0 auto; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* Offline banner */
+    .offline-banner {
+      display: none;
+      align-items: center;
+      gap: 12px;
+      background: var(--c-warning-bg);
+      color: var(--c-warning);
+      border: 2px solid #e09a43;
+      border-radius: var(--r-md);
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    body.is-offline .offline-banner { display: flex; }
+
+    /* Role gating */
+    body.role-cashier .owner-only { display: none !important; }
+    body:not(.role-cashier) .cashier-only { display: none !important; }
+
+    /* Form controls */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .field-label {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-ink);
+    }
+    .input-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 58px;
+      border: 2px solid var(--c-line-strong);
+      border-radius: var(--r-md);
+      background: #fff;
+      padding: 0 14px;
+    }
+    .input-box:focus-within {
+      border-color: var(--c-primary-dark);
+      box-shadow: 0 0 0 3px var(--c-primary-tint);
+    }
+    .input-box input,
+    .input-box select {
+      flex: 1;
+      min-width: 0;
+      min-height: 52px;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--c-ink);
+      outline: none;
+    }
+    .unit-tag {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-muted);
+      white-space: nowrap;
+    }
+
+    .panel {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+
+    /* Page header */
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .page-head-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* ================= SCREEN 1: LEVELS ================= */
+    .expiry-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 4px 10px 4px 14px;
+      font-weight: 700;
+      font-size: 18px;
+    }
+    .expiry-val {
+      min-width: 72px;
+      text-align: center;
+      font-size: 20px;
+      color: var(--c-primary-dark);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      min-height: 92px;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .kpi-card.kpi-warn { background: #fff9f0; border-color: #e6b36e; }
+    .kpi-card.kpi-danger { background: #fff7f6; border-color: #e7a098; }
+    .kpi-card.kpi-teal { background: #f2fafa; border-color: #9fd0ce; }
+    .kpi-card.selected {
+      border-width: 3px;
+      box-shadow: 0 0 0 3px rgba(30, 122, 140, 0.14);
+    }
+    .kpi-card.kpi-warn.selected { border-color: var(--c-warning); }
+    .kpi-card.kpi-danger.selected { border-color: var(--c-danger); }
+    .kpi-card.kpi-teal.selected { border-color: var(--c-primary); }
+    .kpi-meta { display: flex; flex-direction: column; gap: 2px; }
+    .kpi-label { font-size: 19px; font-weight: 700; color: var(--c-ink); display: flex; align-items: center; gap: 8px; }
+    .kpi-sub { font-size: 16px; color: var(--c-muted); font-weight: 600; }
+    .kpi-num {
+      font-family: var(--font-head);
+      font-size: 36px;
+      font-weight: 600;
+      line-height: 1;
+    }
+    .kpi-warn .kpi-num { color: var(--c-warning); }
+    .kpi-danger .kpi-num { color: var(--c-danger); }
+    .kpi-teal .kpi-num { color: var(--c-primary-dark); }
+
+    .actions-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .quick-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .filter-search-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .pills { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      min-height: var(--tap);
+      padding: 0 18px;
+      border-radius: var(--r-pill);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--c-ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill.on {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+    .search-wrap {
+      flex: 1;
+      min-width: 280px;
+      max-width: 420px;
+    }
+
+    .stock-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .stock-card {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .stock-card.is-warn { border-color: #e09a43; background: #fffdf8; }
+    .stock-card.is-expired { border-color: var(--c-danger); background: #fff9f8; }
+    .stock-left { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 280px; }
+    .stock-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stock-name {
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--c-ink);
+    }
+    .stock-meta {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 18px;
+      color: var(--c-muted);
+      font-weight: 600;
+    }
+    .stock-meta strong { color: var(--c-ink); }
+    .stock-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: none;
+    }
+    .balance-box {
+      text-align: right;
+      min-width: 148px;
+    }
+    .balance-num {
+      font-family: var(--font-head);
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.1;
+      color: var(--c-ink);
+    }
+    .is-warn .balance-num { color: var(--c-warning); }
+    .is-expired .balance-num { color: var(--c-danger); }
+    .balance-unit {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--c-muted);
+    }
+
+    /* Empty state */
+    .empty-state {
+      display: none;
+      background: var(--c-surface);
+      border: 2px dashed var(--c-line-strong);
+      border-radius: var(--r-lg);
+      padding: 40px 24px;
+      text-align: center;
+      max-width: 600px;
+      margin: 20px auto;
+    }
+    .empty-state.show { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .empty-ico {
+      width: 68px; height: 68px; border-radius: 50%;
+      background: var(--c-primary-tint); color: var(--c-primary-dark);
+      display: grid; place-items: center;
+    }
+
+    /* ================= SCREEN 2: PURCHASE ================= */
+    .purchase-header-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1.2fr;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 820px) {
+      .purchase-header-grid { grid-template-columns: 1fr; }
+    }
+    .supplier-row { display: flex; gap: 10px; align-items: stretch; }
+    .supplier-row .input-box { flex: 1; }
+
+    .add-item-bar {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 820px) {
+      .add-item-bar { grid-template-columns: 1fr; }
+    }
+
+    .po-lines { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+    .po-line {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .po-line-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .po-line-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.2fr;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 820px) {
+      .po-line-fields { grid-template-columns: 1fr; }
+    }
+    .expiry-highlight {
+      background: var(--c-gold-tint);
+      border: 2px solid #dfc46a;
+      border-radius: var(--r-md);
+      padding: 8px 10px;
+    }
+    .expiry-highlight .field-label {
+      color: var(--c-ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .avg-preview {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--c-primary-tint);
+      color: var(--c-primary-dark);
+      border-radius: var(--r-md);
+      padding: 10px 14px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .sticky-footer {
+      background: var(--c-surface);
+      border: 2px solid var(--c-primary);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .grand-total-label { font-size: 18px; color: var(--c-muted); font-weight: 700; }
+    .grand-total-val {
+      font-family: var(--font-head);
+      font-size: var(--fs-money);
+      font-weight: 600;
+      color: var(--c-primary-dark);
+      line-height: 1.1;
+    }
+
+    /* ================= SCREEN 3: STOCKTAKE ================= */
+    .summary-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--c-primary-tint);
+      border: 2px solid #9fd0ce;
+      border-radius: var(--r-lg);
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      color: var(--c-primary-dark);
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .st-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+    .st-row {
+      background: var(--c-surface);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-1);
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 1.5fr 0.8fr 1.25fr 0.9fr;
+      gap: 12px;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      .st-row { grid-template-columns: 1fr; }
+    }
+    .st-row.has-diff { border-color: #e09a43; background: #fffdf8; }
+    .st-sys-label { font-size: 16px; color: var(--c-muted); font-weight: 600; }
+    .st-sys-val { font-family: var(--font-head); font-size: 24px; font-weight: 600; color: var(--c-ink); }
+    .st-input-group { display: flex; gap: 8px; align-items: center; }
+    .st-input-group .input-box { flex: 1; min-height: 56px; }
+    .st-input-group input { font-size: 22px; font-weight: 700; }
+    .st-diff-wrap { display: flex; justify-content: flex-end; }
+
+    /* ================= SCREEN 4: WASTE / ADJUST ================= */
+    .mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .mode-btn {
+      min-height: 62px;
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      font-family: var(--font-head);
+      font-size: 22px;
+      font-weight: 500;
+      color: var(--c-ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .mode-btn.on-waste {
+      background: var(--c-danger-bg);
+      border-color: var(--c-danger);
+      color: var(--c-danger);
+    }
+    .mode-btn.on-adjust {
+      background: var(--c-primary-tint);
+      border-color: var(--c-primary);
+      color: var(--c-primary-dark);
+    }
+
+    .waste-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 820px) {
+      .waste-grid { grid-template-columns: 1fr; }
+    }
+    .balance-preview-card {
+      background: var(--c-bg);
+      border: 2px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .bp-col { display: flex; flex-direction: column; gap: 2px; }
+    .bp-label { font-size: 16px; color: var(--c-muted); font-weight: 600; }
+    .bp-val { font-family: var(--font-head); font-size: 26px; font-weight: 600; color: var(--c-ink); }
+    .bp-val.new-val { color: var(--c-primary-dark); }
+    .bp-val.danger-val { color: var(--c-danger); }
+
+    .reason-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .reason-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .reason-chip {
+      min-height: var(--tap);
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: var(--c-surface);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--c-ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 12px;
+    }
+    .reason-chip.on {
+      background: var(--c-primary);
+      border-color: var(--c-primary);
+      color: #fff;
+      box-shadow: var(--shadow-btn);
+    }
+
+    .dir-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .dir-btn {
+      min-height: var(--tap);
+      border-radius: var(--r-md);
+      border: 2px solid var(--c-line-strong);
+      background: #fff;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--c-ink);
+    }
+    .dir-btn.on {
+      background: var(--c-primary-tint);
+      border-color: var(--c-primary);
+      color: var(--c-primary-dark);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(21, 40, 44, 0.55);
+      place-items: center;
+      padding: 18px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      width: min(100%, 560px);
+      background: var(--c-surface);
+      border-radius: var(--r-dialog);
+      box-shadow: var(--shadow-2);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-list {
+      background: var(--c-bg);
+      border: 1.5px solid var(--c-line);
+      border-radius: var(--r-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .modal-list-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120px);
+      background: var(--c-ink);
+      color: #fff;
+      padding: 14px 22px;
+      border-radius: var(--r-pill);
+      font-size: 19px;
+      font-weight: 700;
+      box-shadow: var(--shadow-2);
+      transition: transform 0.22s ease;
+      z-index: 60;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <!-- Preview Switcher (hidden when ?clean=1) -->
+  <div class="demo-bar" role="region" aria-label="ตัวเลือกดูตัวอย่างหน้าจอ">
+    <span class="demo-label">Step 6 สต็อก:</span>
+    <button class="demo-btn on" id="nav-levels" onclick="goScreen('levels')">1. ภาพรวมสต็อก</button>
+    <button class="demo-btn" id="nav-purchase" onclick="goScreen('purchase')">2. ใบซื้อเข้า</button>
+    <button class="demo-btn" id="nav-stocktake" onclick="goScreen('stocktake')">3. นับสต็อกปิดร้าน</button>
+    <button class="demo-btn" id="nav-waste" onclick="goScreen('waste')">4. ของเสีย / ปรับยอด</button>
+    <span class="demo-sep"></span>
+    <button class="demo-toggle" id="btnToggleRole" onclick="toggleRole()">บทบาท: เจ้าของร้าน</button>
+    <button class="demo-toggle" id="btnToggleOffline" onclick="toggleOffline()">เน็ต: ปกติ</button>
+    <button class="demo-toggle" id="btnToggleEmpty" onclick="toggleEmpty()">รายการ: 6 รายการ</button>
+  </div>
+
+  <div class="shell">
+    <!-- StatusBar -->
+    <header class="sbar">
+      <div class="brand-mark">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 3c-2.5 3-5 5.5-5 9a5 5 0 0 0 10 0c0-3.5-2.5-6-5-9z"/><path d="M12 12v9"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">หอมพริบพรี</div>
+          <div class="brand-sub">ระบบจัดการสต็อกร้าน</div>
+        </div>
+      </div>
+
+      <div class="sb-spacer"></div>
+
+      <div class="sb-chips">
+        <span class="chip">เครื่อง A · เคาน์เตอร์</span>
+        <span class="chip chip-ok" id="liveChip">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveChipText">เชื่อมต่อปกติ</span>
+        </span>
+      </div>
+
+      <div class="sb-user">
+        <div class="sb-who">
+          <span id="userName">พี่นิด</span>
+          <small id="userRoleLabel">เจ้าของร้าน</small>
+        </div>
+        <div class="avatar-sm" id="userAvatar">น</div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-wrap">
+        <!-- Non-intrusive Offline Banner -->
+        <div class="offline-banner" role="status">
+          <svg class="i" viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M12 20h.01"/></svg>
+          <span>เครื่องไม่มีอินเทอร์เน็ต — ยังบันทึกรับของ นับสต็อก และของเสียได้ตามปกติ ระบบจะส่งข้อมูลให้เองเมื่อเน็ตกลับมา</span>
+        </div>
+
+        <!-- ================= SCREEN 1: LEVELS ================= -->
+        <section class="screen active" id="screen-levels" aria-label="สต็อกวัตถุดิบและสินค้า">
+          <div class="page-head">
+            <div class="page-head-left">
+              <h1>สต็อกวัตถุดิบและสินค้า</h1>
+            </div>
+            <!-- Expiry alert days setting (owner editable / cashier read-only) -->
+            <div class="expiry-control owner-only" aria-label="ตั้งค่าวันเตือนใกล้หมดอายุ">
+              <svg class="i" style="color:var(--c-warning)" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>เตือนล่วงหน้า</span>
+              <button class="btn btn-icon btn-soft" onclick="changeAlertDays(-1)" aria-label="ลดจำนวนวันเตือน">−</button>
+              <span class="expiry-val tabular" id="alertDaysVal">7 วัน</span>
+              <button class="btn btn-icon btn-soft" onclick="changeAlertDays(1)" aria-label="เพิ่มจำนวนวันเตือน">+</button>
+            </div>
+            <span class="badge badge-gold cashier-only" id="alertDaysReadonly">
+              <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              เตือนล่วงหน้า 7 วัน
+            </span>
+          </div>
+
+          <!-- 3 Big Summary KPI Cards -->
+          <div class="kpi-grid">
+            <button class="kpi-card kpi-warn" id="kpi-low" onclick="setFilter('low')">
+              <div class="kpi-meta">
+                <span class="kpi-label">
+                  <svg class="i" style="color:var(--c-warning)" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  ใกล้หมด
+                </span>
+                <span class="kpi-sub">ต่ำกว่าจุดสั่งซื้อ</span>
+              </div>
+              <span class="kpi-num tabular" id="kpiLowCount">2</span>
+            </button>
+
+            <button class="kpi-card kpi-danger" id="kpi-expiring" onclick="setFilter('expiring')">
+              <div class="kpi-meta">
+                <span class="kpi-label">
+                  <svg class="i" style="color:var(--c-danger)" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  ใกล้หมดอายุ
+                </span>
+                <span class="kpi-sub" id="kpiExpSub">ภายใน 7 วัน</span>
+              </div>
+              <span class="kpi-num tabular" id="kpiExpCount">1</span>
+            </button>
+
+            <button class="kpi-card kpi-teal selected" id="kpi-all" onclick="setFilter('all')">
+              <div class="kpi-meta">
+                <span class="kpi-label">
+                  <svg class="i" style="color:var(--c-primary-dark)" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                  ทั้งหมด
+                </span>
+                <span class="kpi-sub">วัตถุดิบและสินค้าพร้อมขาย</span>
+              </div>
+              <span class="kpi-num tabular" id="kpiAllCount">6</span>
+            </button>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="actions-row">
+            <div class="quick-actions">
+              <button class="btn btn-primary" onclick="goScreen('purchase')">
+                <svg class="i" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                รับซื้อเข้า
+              </button>
+              <button class="btn" onclick="goScreen('stocktake')">
+                <svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                นับสต็อกปิดร้าน
+              </button>
+              <button class="btn btn-danger-outline" onclick="goScreen('waste')">
+                <svg class="i" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+                บันทึกของเสีย
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Pills + Search / Barcode Bar -->
+          <div class="filter-search-bar">
+            <div class="pills" role="tablist" aria-label="กรองรายการสต็อก">
+              <button class="pill on" id="pill-all" onclick="setFilter('all')">ทั้งหมด (<span id="pillAllNum">6</span>)</button>
+              <button class="pill" id="pill-low" onclick="setFilter('low')">ใกล้หมด (<span id="pillLowNum">2</span>)</button>
+              <button class="pill" id="pill-expiring" onclick="setFilter('expiring')">ใกล้หมดอายุ (<span id="pillExpNum">1</span>)</button>
+            </div>
+
+            <div class="search-wrap">
+              <div class="input-box">
+                <svg class="i" style="color:var(--c-primary-dark)" viewBox="0 0 24 24"><path d="M3 5v14"/><path d="M7 5v14"/><path d="M11 5v14"/><path d="M15 5v14"/><path d="M19 5v14"/><path d="M21 5v14"/></svg>
+                <input id="stockSearch" type="text" placeholder="ค้นหาชื่อ หรือสแกนบาร์โค้ด..." oninput="renderLevels()" />
+                <button class="btn btn-soft" style="min-height:44px;min-width:44px;padding:0 10px;border:0;" onclick="clearSearch()" aria-label="ล้างคำค้นหา" id="btnClearSearch" hidden>✕</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stock Items List -->
+          <div class="stock-list" id="stockList"></div>
+
+          <div class="empty-state" id="levelsEmpty">
+            <div class="empty-ico">
+              <svg class="i" style="width:34px;height:34px" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            </div>
+            <h2>ไม่พบรายการในหมวดนี้</h2>
+            <p style="color:var(--c-muted)">ลองเปลี่ยนตัวกรอง ล้างคำค้นหา หรือกด "+ รับซื้อเข้า" เพื่อเพิ่มของเข้าสต็อก</p>
+            <button class="btn" onclick="resetFilters()">แสดงรายการทั้งหมด</button>
+          </div>
+        </section>
+
+        <!-- ================= SCREEN 2: PURCHASE ================= -->
+        <section class="screen" id="screen-purchase" aria-label="ใบซื้อเข้า / รับของ">
+          <div class="page-head">
+            <div class="page-head-left">
+              <button class="btn" onclick="goScreen('levels')">
+                <svg class="i" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                กลับภาพรวมสต็อก
+              </button>
+              <h1>ใบซื้อเข้า / รับของ</h1>
+            </div>
+          </div>
+
+          <!-- Supplier / Date / Note -->
+          <div class="panel">
+            <div class="purchase-header-grid">
+              <div class="field">
+                <label class="field-label" for="poSupplier">ร้านค้า / ผู้ส่งของ</label>
+                <div class="supplier-row">
+                  <div class="input-box">
+                    <select id="poSupplier"></select>
+                  </div>
+                  <button class="btn owner-only" onclick="openSupplierModal()" title="เพิ่มร้านค้าใหม่">+ เพิ่มร้านค้า</button>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="poDate">วันที่รับของ</label>
+                <div class="input-box">
+                  <input id="poDate" type="date" value="2026-12-04" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="poNote">หมายเหตุ (ไม่บังคับ)</label>
+                <div class="input-box">
+                  <input id="poNote" type="text" placeholder="เช่น เลขบิลร้านค้า / คนมาส่ง" value="บิลเงินสด #MK-4481" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Barcode Scan + Item Picker -->
+          <div class="panel">
+            <div class="add-item-bar">
+              <div class="field">
+                <label class="field-label" for="poBarcode">สแกนบาร์โค้ดเพื่อเพิ่มรายการ</label>
+                <div class="input-box">
+                  <svg class="i" style="color:var(--c-primary-dark)" viewBox="0 0 24 24"><path d="M3 5v14"/><path d="M7 5v14"/><path d="M11 5v14"/><path d="M15 5v14"/><path d="M19 5v14"/><path d="M21 5v14"/></svg>
+                  <input id="poBarcode" type="text" placeholder="ยิงสแกนบาร์โค้ด เช่น 8851234000012" onkeydown="if(event.key==='Enter'){addPoByBarcode();}" />
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="poItemPicker">หรือเลือกรายการวัตถุดิบ / สินค้า</label>
+                <div class="input-box">
+                  <select id="poItemPicker"></select>
+                </div>
+              </div>
+              <button class="btn" onclick="addPoByPicker()">+ เพิ่มรายการ</button>
+            </div>
+          </div>
+
+          <!-- Purchase Line Items -->
+          <div class="po-lines" id="poLines"></div>
+
+          <!-- Sticky Footer -->
+          <div class="sticky-footer">
+            <div>
+              <div class="grand-total-label" id="poSummaryCount">รวม 2 รายการ</div>
+              <div class="grand-total-val tabular" id="poGrandTotal">฿1,670.00</div>
+            </div>
+            <button class="btn btn-primary" onclick="savePurchase()">
+              <svg class="i" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              บันทึกรับของเข้าสต็อก
+            </button>
+          </div>
+        </section>
+
+        <!-- ================= SCREEN 3: STOCKTAKE ================= -->
+        <section class="screen" id="screen-stocktake" aria-label="นับสต็อกปิดร้าน">
+          <div class="page-head">
+            <div class="page-head-left">
+              <button class="btn" onclick="goScreen('levels')">
+                <svg class="i" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                กลับภาพรวมสต็อก
+              </button>
+              <h1>นับสต็อกปิดร้าน</h1>
+            </div>
+            <span class="badge badge-teal">วันที่ 4 ธ.ค. 2569</span>
+          </div>
+
+          <div class="summary-strip" id="stocktakeSummary">
+            <span>นับแล้ว 4/6 รายการ · ต่างกัน 2 รายการ</span>
+            <span style="font-size:18px;font-weight:600">กรอกยอดนับจริง หรือแตะ "ตรงกับระบบ"</span>
+          </div>
+
+          <div class="st-list" id="stocktakeList"></div>
+
+          <div class="sticky-footer">
+            <div>
+              <div class="grand-total-label">รายการที่จะปรับยอด</div>
+              <div class="grand-total-val tabular" id="stDiffSummary" style="font-size:26px">2 รายการต่างจากระบบ</div>
+            </div>
+            <button class="btn btn-primary" id="btnConfirmStocktake" onclick="openStocktakeConfirm()">
+              <svg class="i" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+              ยืนยันปรับยอดสต็อก
+            </button>
+          </div>
+        </section>
+
+        <!-- ================= SCREEN 4: WASTE / ADJUST ================= -->
+        <section class="screen" id="screen-waste" aria-label="บันทึกของเสีย / ปรับยอด">
+          <div class="page-head">
+            <div class="page-head-left">
+              <button class="btn" onclick="goScreen('levels')">
+                <svg class="i" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                กลับภาพรวมสต็อก
+              </button>
+              <h1>บันทึกของเสีย / ปรับยอด</h1>
+            </div>
+          </div>
+
+          <div class="panel">
+            <!-- Toggle: Waste vs Adjust -->
+            <div class="mode-toggle" role="tablist" aria-label="ประเภทการบันทึก">
+              <button class="mode-btn on-waste" id="modeWasteBtn" onclick="setWasteMode('waste')">
+                <svg class="i" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                ของเสีย
+              </button>
+              <button class="mode-btn" id="modeAdjustBtn" onclick="setWasteMode('adjust')">
+                <svg class="i" viewBox="0 0 24 24"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                ปรับยอดสต็อก
+              </button>
+            </div>
+
+            <div class="waste-grid">
+              <!-- Item Selector + Balance Preview -->
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div class="field">
+                  <label class="field-label" for="wasteItemSelect">เลือกรายการวัตถุดิบ / สินค้า</label>
+                  <div class="input-box">
+                    <select id="wasteItemSelect" onchange="updateWastePreview()"></select>
+                  </div>
+                </div>
+
+                <div class="balance-preview-card">
+                  <div class="bp-col">
+                    <span class="bp-label">คงเหลือปัจจุบัน</span>
+                    <span class="bp-val tabular" id="wasteCurrentBal">1,500 มล.</span>
+                  </div>
+                  <svg class="i" style="color:var(--c-muted)" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                  <div class="bp-col" style="text-align:right">
+                    <span class="bp-label">ยอดคงเหลือหลังบันทึก</span>
+                    <span class="bp-val danger-val tabular" id="wasteAfterBal">1,200 มล.</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Qty + Direction -->
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div id="adjustDirWrap" hidden>
+                  <label class="field-label" style="display:block;margin-bottom:6px">ทิศทางการปรับยอด</label>
+                  <div class="dir-row">
+                    <button class="dir-btn on" id="dirSubBtn" onclick="setAdjustDir(-1)">ลดยอด (−)</button>
+                    <button class="dir-btn" id="dirAddBtn" onclick="setAdjustDir(1)">เพิ่มยอด (+)</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="wasteQty">จำนวนที่บันทึก</label>
+                  <div class="input-box">
+                    <input id="wasteQty" type="number" min="0" step="any" value="300" oninput="updateWastePreview()" style="font-size:24px;font-weight:700" />
+                    <span class="unit-tag" id="wasteUnitTag">มล.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Quick Reason Chips -->
+            <div class="field" style="margin-bottom:14px;">
+              <span class="field-label">เลือกเหตุผล (จำเป็น)</span>
+              <div class="reason-grid" id="reasonChips">
+                <button class="reason-chip on" onclick="selectReason('หมดอายุ', this)">หมดอายุ</button>
+                <button class="reason-chip" onclick="selectReason('ทำหก/แตก', this)">ทำหก/แตก</button>
+                <button class="reason-chip" onclick="selectReason('เสียคุณภาพ', this)">เสียคุณภาพ</button>
+                <button class="reason-chip" onclick="selectReason('นับผิดพลาด', this)">นับผิดพลาด</button>
+              </div>
+            </div>
+
+            <!-- Note -->
+            <div class="field" style="margin-bottom:18px;">
+              <label class="field-label" for="wasteNote">หมายเหตุเพิ่มเติม (ไม่บังคับ)</label>
+              <div class="input-box">
+                <input id="wasteNote" type="text" placeholder="เช่น นมมีกลิ่นเปรี้ยวก่อนวันหมดอายุ" />
+              </div>
+            </div>
+
+            <!-- Submit -->
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="btn btn-danger" id="btnWasteSubmit" onclick="openWasteConfirm()" style="min-width:260px;">
+                <svg class="i" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                ยืนยันบันทึก
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Confirm Modal (Stocktake / Waste) -->
+  <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <h2 id="confirmTitle">ยืนยันการบันทึก</h2>
+      <p id="confirmDesc" style="color:var(--c-muted);font-size:18px;"></p>
+      <div class="modal-list" id="confirmList"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('confirmModal')">กลับไปตรวจอีกครั้ง</button>
+        <button class="btn btn-primary" id="confirmOkBtn" onclick="executeConfirm()">ยืนยันบันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Supplier Modal (Owner Only) -->
+  <div class="modal-backdrop" id="supplierModal" role="dialog" aria-modal="true" aria-labelledby="supModalTitle">
+    <div class="modal-card">
+      <h2 id="supModalTitle">เพิ่มร้านค้า / ผู้ส่งของ</h2>
+      <div class="field">
+        <label class="field-label" for="newSupName">ชื่อร้านค้า / ผู้ส่งของ</label>
+        <div class="input-box">
+          <input id="newSupName" type="text" placeholder="เช่น ร้านผักสดแม่สมใจ" />
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="newSupPhone">เบอร์โทรศัพท์ (ไม่บังคับ)</label>
+        <div class="input-box">
+          <input id="newSupPhone" type="text" placeholder="เช่น 081-234-5678" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('supplierModal')">ยกเลิก</button>
+        <button class="btn btn-primary" onclick="saveNewSupplier()">บันทึกร้านค้า</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const state = {
+      screen: 'levels',
+      role: 'owner', // 'owner' | 'cashier'
+      offline: false,
+      forceEmpty: false,
+      filter: 'all', // 'all' | 'low' | 'expiring'
+      alertDays: 7,
+      suppliers: [
+        { id: 's1', name: 'แม็คโคร สาขาเพชรบุรี' },
+        { id: 's2', name: 'โรงคั่วกาแฟบ้านหอม' },
+        { id: 's3', name: 'ตลาดสดเพชรบุรี' },
+        { id: 's4', name: 'น้ำดื่มตราหอมพริบพรี' }
+      ],
+      items: [
+        {
+          id: 'i1', name: 'นมสดพาสเจอร์ไรส์', kind: 'วัตถุดิบ', perishable: true,
+          barcode: '8851234000104', unit: 'มล.', balance: 1500, reorderPoint: 2000,
+          avgCost: 0.06, daysToExpiry: 3, expiryLabel: '7 ธ.ค. 69'
+        },
+        {
+          id: 'i2', name: 'เมล็ดกาแฟคั่วกลาง', kind: 'วัตถุดิบ', perishable: false,
+          barcode: '8851234000203', unit: 'กรัม', balance: 450, reorderPoint: 1000,
+          avgCost: 0.65, daysToExpiry: null, expiryLabel: null
+        },
+        {
+          id: 'i3', name: 'น้ำดื่มหอมพริบพรี 600 มล.', kind: 'สินค้าพร้อมขาย', perishable: false,
+          barcode: '8851234000012', unit: 'ขวด', balance: 48, reorderPoint: 24,
+          avgCost: 6.50, daysToExpiry: null, expiryLabel: null
+        },
+        {
+          id: 'i4', name: 'กุ้งขาวสด (ไซส์กลาง)', kind: 'วัตถุดิบ', perishable: true,
+          barcode: '', unit: 'กรัม', balance: 3200, reorderPoint: 1500,
+          avgCost: 0.38, daysToExpiry: 14, expiryLabel: '18 ธ.ค. 69'
+        },
+        {
+          id: 'i5', name: 'ข้าวหอมมะลิเก่า', kind: 'วัตถุดิบ', perishable: false,
+          barcode: '', unit: 'กรัม', balance: 18000, reorderPoint: 5000,
+          avgCost: 0.04, daysToExpiry: null, expiryLabel: null
+        },
+        {
+          id: 'i6', name: 'ขนมหม้อแกง (กล่องพร้อมขาย)', kind: 'สินค้าพร้อมขาย', perishable: true,
+          barcode: '8851234000081', unit: 'กล่อง', balance: 14, reorderPoint: 6,
+          avgCost: 32.00, daysToExpiry: 11, expiryLabel: '15 ธ.ค. 69'
+        }
+      ],
+      poLines: [
+        { itemId: 'i1', qty: 6000, totalBaht: 350, expiryDate: '2026-12-16' },
+        { itemId: 'i2', qty: 2000, totalBaht: 1320, expiryDate: '' }
+      ],
+      stocktakeCounts: {
+        i1: '1380', // -120 มล.
+        i2: '500',  // +50 กรัม
+        i3: '48',   // ตรงกัน
+        i4: '3200', // ตรงกัน
+        i5: '',     // ยังไม่นับ
+        i6: ''      // ยังไม่นับ
+      },
+      wasteMode: 'waste', // 'waste' | 'adjust'
+      adjustDir: -1,
+      wasteReason: 'หมดอายุ',
+      pendingConfirm: null
+    };
+
+    const fmtNum = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+    const fmtBaht = (n) => '฿' + Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtCost = (n) => Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function goScreen(name) {
+      state.screen = name;
+      ['levels', 'purchase', 'stocktake', 'waste'].forEach(s => {
+        document.getElementById('screen-' + s).classList.toggle('active', s === name);
+        const nav = document.getElementById('nav-' + s);
+        if (nav) nav.classList.toggle('on', s === name);
+      });
+      if (name === 'levels') renderLevels();
+      if (name === 'purchase') renderPurchase();
+      if (name === 'stocktake') renderStocktake();
+      if (name === 'waste') renderWaste();
+    }
+
+    /* ================= SCREEN 1: LEVELS ================= */
+    function isLow(it) { return it.balance <= it.reorderPoint; }
+    function isExpired(it) { return it.daysToExpiry !== null && it.daysToExpiry < 0; }
+    function isExpiring(it) { return it.daysToExpiry !== null && it.daysToExpiry <= state.alertDays; }
+
+    function changeAlertDays(delta) {
+      state.alertDays = Math.max(1, Math.min(30, state.alertDays + delta));
+      document.getElementById('alertDaysVal').textContent = state.alertDays + ' วัน';
+      document.getElementById('alertDaysReadonly').innerHTML =
+        `<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> เตือนล่วงหน้า ${state.alertDays} วัน`;
+      document.getElementById('kpiExpSub').textContent = `ภายใน ${state.alertDays} วัน`;
+      renderLevels();
+    }
+
+    function setFilter(f) {
+      state.filter = f;
+      ['all', 'low', 'expiring'].forEach(k => {
+        document.getElementById('pill-' + k).classList.toggle('on', k === f);
+        document.getElementById('kpi-' + k).classList.toggle('selected', k === f);
+      });
+      renderLevels();
+    }
+
+    function clearSearch() {
+      document.getElementById('stockSearch').value = '';
+      renderLevels();
+    }
+
+    function resetFilters() {
+      state.forceEmpty = false;
+      document.getElementById('btnToggleEmpty').textContent = 'รายการ: 6 รายการ';
+      document.getElementById('stockSearch').value = '';
+      setFilter('all');
+    }
+
+    function quickWaste(itemId) {
+      goScreen('waste');
+      setWasteMode('waste');
+      document.getElementById('wasteItemSelect').value = itemId;
+      selectReason('หมดอายุ', document.querySelector('#reasonChips .reason-chip'));
+      updateWastePreview();
+    }
+
+    function renderLevels() {
+      const q = (document.getElementById('stockSearch').value || '').trim().toLowerCase();
+      document.getElementById('btnClearSearch').hidden = !q;
+
+      const all = state.forceEmpty ? [] : state.items;
+      const lowCnt = all.filter(isLow).length;
+      const expCnt = all.filter(isExpiring).length;
+
+      document.getElementById('kpiLowCount').textContent = lowCnt;
+      document.getElementById('kpiExpCount').textContent = expCnt;
+      document.getElementById('kpiAllCount').textContent = all.length;
+      document.getElementById('pillAllNum').textContent = all.length;
+      document.getElementById('pillLowNum').textContent = lowCnt;
+      document.getElementById('pillExpNum').textContent = expCnt;
+
+      let list = all.filter(it => {
+        if (state.filter === 'low' && !isLow(it)) return false;
+        if (state.filter === 'expiring' && !isExpiring(it)) return false;
+        if (q && !it.name.toLowerCase().includes(q) && !(it.barcode && it.barcode.includes(q))) return false;
+        return true;
+      });
+
+      const listEl = document.getElementById('stockList');
+      const emptyEl = document.getElementById('levelsEmpty');
+
+      if (!list.length) {
+        listEl.innerHTML = '';
+        emptyEl.classList.add('show');
+        return;
+      }
+      emptyEl.classList.remove('show');
+
+      listEl.innerHTML = list.map(it => {
+        const low = isLow(it);
+        const expired = isExpired(it);
+        const expiring = !expired && isExpiring(it);
+        const cls = expired ? 'is-expired' : (low || expiring ? 'is-warn' : '');
+
+        const badges = [];
+        badges.push(`<span class="badge ${it.kind === 'สินค้าพร้อมขาย' ? 'badge-gold' : 'badge-teal'}">${it.kind}</span>`);
+        if (low) badges.push(`<span class="badge badge-warn">ใกล้หมด</span>`);
+        if (expired) badges.push(`<span class="badge badge-danger">หมดอายุแล้ว</span>`);
+        else if (expiring) badges.push(`<span class="badge badge-danger">ใกล้หมดอายุ (เหลือ ${it.daysToExpiry} วัน)</span>`);
+        if (!low && !expired && !expiring) badges.push(`<span class="badge badge-ok">ปกติ</span>`);
+
+        return `
+          <div class="stock-card ${cls}">
+            <div class="stock-left">
+              <div class="stock-title-row">
+                <span class="stock-name">${it.name}</span>
+                ${badges.join('')}
+              </div>
+              <div class="stock-meta tabular">
+                <span>จุดสั่งซื้อ: <strong>${fmtNum(it.reorderPoint)} ${it.unit}</strong></span>
+                <span>ต้นทุนเฉลี่ย: <strong>${fmtCost(it.avgCost)} บาท/${it.unit}</strong></span>
+                ${it.expiryLabel ? `<span>วันหมดอายุ: <strong>${it.expiryLabel}</strong></span>` : ''}
+                ${it.barcode ? `<span>บาร์โค้ด: <strong>${it.barcode}</strong></span>` : ''}
+              </div>
+            </div>
+            <div class="stock-right">
+              ${expired ? `<button class="btn btn-danger-outline" onclick="quickWaste('${it.id}')">บันทึกของเสีย</button>` : ''}
+              <div class="balance-box">
+                <div class="balance-num tabular">${fmtNum(it.balance)}</div>
+                <div class="balance-unit">${it.unit}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* ================= SCREEN 2: PURCHASE ================= */
+    function renderPurchase() {
+      const supSel = document.getElementById('poSupplier');
+      const curSup = supSel.value || state.suppliers[0].id;
+      supSel.innerHTML = state.suppliers.map(s => `<option value="${s.id}" ${s.id === curSup ? 'selected' : ''}>${s.name}</option>`).join('');
+
+      const picker = document.getElementById('poItemPicker');
+      picker.innerHTML = state.items.map(it => `<option value="${it.id}">${it.name} (${it.unit})</option>`).join('');
+
+      const container = document.getElementById('poLines');
+      if (!state.poLines.length) {
+        container.innerHTML = `<div class="panel" style="text-align:center;color:var(--c-muted)">ยังไม่มีรายการในใบซื้อ กรุณาสแกนบาร์โค้ดหรือเลือกรายการด้านบน</div>`;
+      } else {
+        container.innerHTML = state.poLines.map((line, idx) => {
+          const it = state.items.find(x => x.id === line.itemId);
+          if (!it) return '';
+          const qty = Number(line.qty) || 0;
+          const total = Number(line.totalBaht) || 0;
+          const unitCost = qty > 0 ? total / qty : 0;
+          const newTotalQty = it.balance + qty;
+          const newAvg = newTotalQty > 0 ? ((it.balance * it.avgCost) + total) / newTotalQty : it.avgCost;
+
+          return `
+            <div class="po-line">
+              <div class="po-line-head">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span class="stock-name">${it.name}</span>
+                  <span class="badge ${it.kind === 'สินค้าพร้อมขาย' ? 'badge-gold' : 'badge-teal'}">${it.kind}</span>
+                  <span style="color:var(--c-muted);font-weight:600">คงเหลือเดิม ${fmtNum(it.balance)} ${it.unit}</span>
+                </div>
+                <button class="btn btn-danger-outline" onclick="removePoLine(${idx})">ลบ</button>
+              </div>
+
+              <div class="po-line-fields">
+                <div class="field">
+                  <label class="field-label">จำนวนที่รับ</label>
+                  <div class="input-box">
+                    <input type="number" min="0" step="any" value="${line.qty}" oninput="updatePoLine(${idx},'qty',this.value)" />
+                    <span class="unit-tag">${it.unit}</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label class="field-label">ราคารวมรายการนี้ (บาท)</label>
+                  <div class="input-box">
+                    <input type="number" min="0" step="any" value="${line.totalBaht}" oninput="updatePoLine(${idx},'totalBaht',this.value)" />
+                    <span class="unit-tag">บาท</span>
+                  </div>
+                </div>
+
+                <div class="field ${it.perishable ? 'expiry-highlight' : ''}">
+                  <label class="field-label">
+                    ${it.perishable ? 'ของสด · แนะนำระบุวันหมดอายุ' : 'วันหมดอายุ (ถ้ามี)'}
+                  </label>
+                  <div class="input-box">
+                    <input type="date" value="${line.expiryDate || ''}" onchange="updatePoLine(${idx},'expiryDate',this.value)" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="avg-preview tabular">
+                <span>ราคาซื้อครั้งนี้: ${fmtCost(unitCost)} บาท/${it.unit}</span>
+                <span>ต้นทุนเฉลี่ยเดิม ${fmtCost(it.avgCost)} → ต้นทุนเฉลี่ยใหม่ ${fmtCost(newAvg)} บาท/${it.unit}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const grandTotal = state.poLines.reduce((sum, l) => sum + (Number(l.totalBaht) || 0), 0);
+      document.getElementById('poSummaryCount').textContent = `รวม ${state.poLines.length} รายการ`;
+      document.getElementById('poGrandTotal').textContent = fmtBaht(grandTotal);
+    }
+
+    function updatePoLine(idx, field, val) {
+      state.poLines[idx][field] = val;
+      renderPurchase();
+    }
+
+    function removePoLine(idx) {
+      state.poLines.splice(idx, 1);
+      renderPurchase();
+    }
+
+    function addPoItem(itemId) {
+      const existing = state.poLines.find(l => l.itemId === itemId);
+      if (existing) {
+        existing.qty = (Number(existing.qty) || 0) + 1;
+        showToast('เพิ่มจำนวนรายการที่มีอยู่แล้ว (+1)');
+      } else {
+        const it = state.items.find(x => x.id === itemId);
+        state.poLines.push({ itemId, qty: 1, totalBaht: Math.round(it.avgCost * 10) || 100, expiryDate: '' });
+        showToast(`เพิ่ม "${it.name}" ลงใบซื้อแล้ว`);
+      }
+      renderPurchase();
+    }
+
+    function addPoByPicker() {
+      const id = document.getElementById('poItemPicker').value;
+      if (id) addPoItem(id);
+    }
+
+    function addPoByBarcode() {
+      const input = document.getElementById('poBarcode');
+      const code = input.value.trim();
+      if (!code) return;
+      const found = state.items.find(it => it.barcode === code || it.name.includes(code));
+      if (!found) {
+        showToast('ไม่พบรายการสำหรับบาร์โค้ดนี้ กรุณาเลือกจากรายการ');
+        return;
+      }
+      input.value = '';
+      addPoItem(found.id);
+    }
+
+    function savePurchase() {
+      if (!state.poLines.length) {
+        showToast('กรุณาเพิ่มรายการอย่างน้อย 1 รายการก่อนบันทึก');
+        return;
+      }
+      state.poLines.forEach(line => {
+        const it = state.items.find(x => x.id === line.itemId);
+        if (!it) return;
+        const qty = Number(line.qty) || 0;
+        const total = Number(line.totalBaht) || 0;
+        if (qty <= 0) return;
+        const newBal = it.balance + qty;
+        it.avgCost = ((it.balance * it.avgCost) + total) / newBal;
+        it.balance = newBal;
+      });
+      state.poLines = [];
+      showToast('บันทึกรับของเข้าสต็อกเรียบร้อยแล้ว');
+      goScreen('levels');
+    }
+
+    function openSupplierModal() {
+      document.getElementById('newSupName').value = '';
+      document.getElementById('newSupPhone').value = '';
+      document.getElementById('supplierModal').classList.add('open');
+    }
+
+    function saveNewSupplier() {
+      const name = document.getElementById('newSupName').value.trim();
+      if (!name) { showToast('กรุณากรอกชื่อร้านค้า'); return; }
+      const id = 's' + Date.now();
+      state.suppliers.push({ id, name });
+      closeModal('supplierModal');
+      renderPurchase();
+      document.getElementById('poSupplier').value = id;
+      showToast(`เพิ่มร้านค้า "${name}" แล้ว`);
+    }
+
+    /* ================= SCREEN 3: STOCKTAKE ================= */
+    function renderStocktake() {
+      let counted = 0;
+      let diffCount = 0;
+
+      const html = state.items.map(it => {
+        const raw = state.stocktakeCounts[it.id] ?? '';
+        const hasVal = raw !== '';
+        const actual = hasVal ? Number(raw) : null;
+        const diff = hasVal ? actual - it.balance : null;
+        if (hasVal) counted++;
+        if (hasVal && diff !== 0) diffCount++;
+
+        let diffBadge = `<span class="badge badge-neutral">ยังไม่นับ</span>`;
+        if (hasVal) {
+          if (diff === 0) diffBadge = `<span class="badge badge-teal">ตรงกัน</span>`;
+          else if (diff > 0) diffBadge = `<span class="badge badge-ok tabular">+${fmtNum(diff)} ${it.unit}</span>`;
+          else diffBadge = `<span class="badge badge-danger tabular">${fmtNum(diff)} ${it.unit}</span>`;
+        }
+
+        return `
+          <div class="st-row ${hasVal && diff !== 0 ? 'has-diff' : ''}">
+            <div>
+              <div class="stock-name">${it.name}</div>
+              <span class="badge ${it.kind === 'สินค้าพร้อมขาย' ? 'badge-gold' : 'badge-teal'}" style="margin-top:4px;font-size:16px">${it.kind}</span>
+            </div>
+
+            <div>
+              <div class="st-sys-label">ยอดในระบบ</div>
+              <div class="st-sys-val tabular">${fmtNum(it.balance)} <span style="font-size:17px;color:var(--c-muted)">${it.unit}</span></div>
+            </div>
+
+            <div>
+              <div class="st-sys-label" style="margin-bottom:4px">ยอดนับจริง</div>
+              <div class="st-input-group">
+                <div class="input-box">
+                  <input type="number" min="0" step="any" placeholder="กรอกยอด" value="${raw}" oninput="updateStocktake('${it.id}', this.value)" />
+                  <span class="unit-tag">${it.unit}</span>
+                </div>
+                <button class="btn btn-soft" style="padding:0 12px;font-size:17px" onclick="matchSystem('${it.id}')">ตรงกับระบบ</button>
+              </div>
+            </div>
+
+            <div class="st-diff-wrap">${diffBadge}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('stocktakeList').innerHTML = html;
+      document.getElementById('stocktakeSummary').innerHTML = `
+        <span>นับแล้ว ${counted}/${state.items.length} รายการ · ต่างกัน ${diffCount} รายการ</span>
+        <span style="font-size:18px;font-weight:600">กรอกยอดนับจริง หรือแตะ "ตรงกับระบบ"</span>
+      `;
+      document.getElementById('stDiffSummary').textContent =
+        diffCount > 0 ? `${diffCount} รายการต่างจากระบบ` : 'ทุกรายการที่นับตรงกับระบบ';
+      document.getElementById('btnConfirmStocktake').disabled = counted === 0;
+    }
+
+    function updateStocktake(id, val) {
+      state.stocktakeCounts[id] = val;
+      renderStocktake();
+    }
+
+    function matchSystem(id) {
+      const it = state.items.find(x => x.id === id);
+      if (!it) return;
+      state.stocktakeCounts[id] = String(it.balance);
+      renderStocktake();
+    }
+
+    function openStocktakeConfirm() {
+      const diffs = state.items.filter(it => {
+        const raw = state.stocktakeCounts[it.id];
+        return raw !== '' && raw !== undefined && Number(raw) !== it.balance;
+      });
+      document.getElementById('confirmTitle').textContent = 'ยืนยันปรับยอดสต็อกปิดร้าน';
+      document.getElementById('confirmDesc').textContent = diffs.length
+        ? `ระบบจะปรับยอดรายการที่ต่างจากระบบจำนวน ${diffs.length} รายการ และบันทึกประวัติไว้ทันที`
+        : 'รายการที่นับทั้งหมดตรงกับยอดในระบบ ต้องการบันทึกผลการนับปิดร้านใช่หรือไม่?';
+      document.getElementById('confirmList').innerHTML = diffs.length
+        ? diffs.map(it => {
+            const actual = Number(state.stocktakeCounts[it.id]);
+            const d = actual - it.balance;
+            return `<div class="modal-list-row tabular">
+              <span>${it.name}</span>
+              <span>${fmtNum(it.balance)} → <strong>${fmtNum(actual)} ${it.unit}</strong> (${d > 0 ? '+' : ''}${fmtNum(d)})</span>
+            </div>`;
+          }).join('')
+        : `<div class="modal-list-row"><span>ไม่มียอดส่วนต่างที่ต้องปรับ</span></div>`;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.className = 'btn btn-primary';
+      okBtn.textContent = 'ยืนยันบันทึกการปรับยอด';
+      state.pendingConfirm = 'stocktake';
+      document.getElementById('confirmModal').classList.add('open');
+    }
+
+    /* ================= SCREEN 4: WASTE / ADJUST ================= */
+    function renderWaste() {
+      const sel = document.getElementById('wasteItemSelect');
+      const cur = sel.value || state.items[0].id;
+      sel.innerHTML = state.items.map(it =>
+        `<option value="${it.id}" ${it.id === cur ? 'selected' : ''}>${it.name} (คงเหลือ ${fmtNum(it.balance)} ${it.unit})</option>`
+      ).join('');
+      updateWastePreview();
+    }
+
+    function setWasteMode(mode) {
+      state.wasteMode = mode;
+      document.getElementById('modeWasteBtn').className = 'mode-btn' + (mode === 'waste' ? ' on-waste' : '');
+      document.getElementById('modeAdjustBtn').className = 'mode-btn' + (mode === 'adjust' ? ' on-adjust' : '');
+      document.getElementById('adjustDirWrap').hidden = mode !== 'adjust';
+      if (mode === 'waste') state.adjustDir = -1;
+      const submitBtn = document.getElementById('btnWasteSubmit');
+      submitBtn.className = 'btn ' + (mode === 'waste' ? 'btn-danger' : 'btn-primary');
+      updateWastePreview();
+    }
+
+    function setAdjustDir(dir) {
+      state.adjustDir = dir;
+      document.getElementById('dirSubBtn').classList.toggle('on', dir === -1);
+      document.getElementById('dirAddBtn').classList.toggle('on', dir === 1);
+      updateWastePreview();
+    }
+
+    function selectReason(reason, btn) {
+      state.wasteReason = reason;
+      document.querySelectorAll('#reasonChips .reason-chip').forEach(b => b.classList.remove('on'));
+      if (btn) btn.classList.add('on');
+    }
+
+    function updateWastePreview() {
+      const id = document.getElementById('wasteItemSelect').value || state.items[0].id;
+      const it = state.items.find(x => x.id === id);
+      if (!it) return;
+      const qty = Math.max(0, Number(document.getElementById('wasteQty').value) || 0);
+      const delta = (state.wasteMode === 'waste' ? -1 : state.adjustDir) * qty;
+      const after = Math.max(0, it.balance + delta);
+
+      document.getElementById('wasteUnitTag').textContent = it.unit;
+      document.getElementById('wasteCurrentBal').textContent = `${fmtNum(it.balance)} ${it.unit}`;
+      const afterEl = document.getElementById('wasteAfterBal');
+      afterEl.textContent = `${fmtNum(after)} ${it.unit}`;
+      afterEl.className = 'bp-val tabular ' + (delta < 0 ? 'danger-val' : 'new-val');
+    }
+
+    function openWasteConfirm() {
+      const id = document.getElementById('wasteItemSelect').value;
+      const it = state.items.find(x => x.id === id);
+      const qty = Number(document.getElementById('wasteQty').value) || 0;
+      if (!it || qty <= 0) {
+        showToast('กรุณากรอกจำนวนที่มากกว่า 0');
+        return;
+      }
+      if (!state.wasteReason) {
+        showToast('กรุณาเลือกเหตุผลก่อนบันทึก');
+        return;
+      }
+      const delta = (state.wasteMode === 'waste' ? -1 : state.adjustDir) * qty;
+      const after = Math.max(0, it.balance + delta);
+      const label = state.wasteMode === 'waste' ? 'บันทึกของเสีย' : 'ปรับยอดสต็อก';
+
+      document.getElementById('confirmTitle').textContent = `ยืนยัน${label}`;
+      document.getElementById('confirmDesc').textContent = 'รายการนี้จะถูกบันทึกในประวัติสต็อกและไม่สามารถลบย้อนหลังได้';
+      document.getElementById('confirmList').innerHTML = `
+        <div class="modal-list-row"><span>รายการ</span><strong>${it.name}</strong></div>
+        <div class="modal-list-row tabular"><span>จำนวน</span><strong>${delta > 0 ? '+' : ''}${fmtNum(delta)} ${it.unit}</strong></div>
+        <div class="modal-list-row tabular"><span>คงเหลือใหม่</span><strong>${fmtNum(after)} ${it.unit}</strong></div>
+        <div class="modal-list-row"><span>เหตุผล</span><strong>${state.wasteReason}</strong></div>
+      `;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.className = 'btn ' + (state.wasteMode === 'waste' ? 'btn-danger' : 'btn-primary');
+      okBtn.textContent = `ยืนยัน${label}`;
+      state.pendingConfirm = 'waste';
+      document.getElementById('confirmModal').classList.add('open');
+    }
+
+    function executeConfirm() {
+      if (state.pendingConfirm === 'stocktake') {
+        state.items.forEach(it => {
+          const raw = state.stocktakeCounts[it.id];
+          if (raw !== '' && raw !== undefined) it.balance = Math.max(0, Number(raw));
+        });
+        closeModal('confirmModal');
+        showToast('บันทึกผลนับสต็อกและปรับยอดเรียบร้อยแล้ว');
+        goScreen('levels');
+      } else if (state.pendingConfirm === 'waste') {
+        const id = document.getElementById('wasteItemSelect').value;
+        const it = state.items.find(x => x.id === id);
+        const qty = Number(document.getElementById('wasteQty').value) || 0;
+        const delta = (state.wasteMode === 'waste' ? -1 : state.adjustDir) * qty;
+        if (it) it.balance = Math.max(0, it.balance + delta);
+        closeModal('confirmModal');
+        showToast(state.wasteMode === 'waste' ? 'บันทึกของเสียเรียบร้อยแล้ว' : 'บันทึกปรับยอดสต็อกเรียบร้อยแล้ว');
+        goScreen('levels');
+      }
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    /* ================= DEMO CONTROLS ================= */
+    function toggleRole() {
+      state.role = state.role === 'owner' ? 'cashier' : 'owner';
+      document.body.classList.toggle('role-cashier', state.role === 'cashier');
+      document.getElementById('userName').textContent = state.role === 'owner' ? 'พี่นิด' : 'ป้าอ้อย';
+      document.getElementById('userRoleLabel').textContent = state.role === 'owner' ? 'เจ้าของร้าน' : 'แคชเชียร์';
+      document.getElementById('userAvatar').textContent = state.role === 'owner' ? 'น' : 'อ';
+      document.getElementById('btnToggleRole').textContent = state.role === 'owner' ? 'บทบาท: เจ้าของร้าน' : 'บทบาท: แคชเชียร์';
+    }
+
+    function toggleOffline() {
+      state.offline = !state.offline;
+      document.body.classList.toggle('is-offline', state.offline);
+      const chip = document.getElementById('liveChip');
+      const txt = document.getElementById('liveChipText');
+      const btn = document.getElementById('btnToggleOffline');
+      if (state.offline) {
+        chip.className = 'chip chip-warn';
+        txt.textContent = 'ไม่มีเน็ต · บันทึกในเครื่อง';
+        btn.textContent = 'เน็ต: ออฟไลน์';
+        btn.classList.add('warn');
+      } else {
+        chip.className = 'chip chip-ok';
+        txt.textContent = 'เชื่อมต่อปกติ';
+        btn.textContent = 'เน็ต: ปกติ';
+        btn.classList.remove('warn');
+      }
+    }
+
+    function toggleEmpty() {
+      state.forceEmpty = !state.forceEmpty;
+      document.getElementById('btnToggleEmpty').textContent = state.forceEmpty ? 'รายการ: ว่าง' : 'รายการ: 6 รายการ';
+      renderLevels();
+    }
+
+    /* Initialize from URL (?screen=levels|purchase|stocktake|waste&clean=1&offline=1&empty=1&role=cashier) */
+    (function init() {
+      renderLevels();
+      renderPurchase();
+      renderStocktake();
+      renderWaste();
+
+      const params = new URLSearchParams(location.search);
+      if (params.get('clean') === '1') document.body.classList.add('clean-mode');
+      if (params.get('offline') === '1') toggleOffline();
+      if (params.get('empty') === '1') toggleEmpty();
+      if (params.get('role') === 'cashier') toggleRole();
+
+      const initial = params.get('screen') || location.hash.replace('#', '') || 'levels';
+      if (['levels', 'purchase', 'stocktake', 'waste'].includes(initial)) {
+        goScreen(initial);
+      }
+    })();
+  </script>
+</body>
+</html>

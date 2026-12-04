@@ -15,6 +15,20 @@ import {
   type PaymentEntryInput,
 } from './lib/orderCommands'
 import {
+  recordPurchaseInDb,
+  recordStocktakeInDb,
+  recordWasteOrAdjustInDb,
+  saveExpiryAlertDaysInDb,
+  saveSupplierInDb,
+  type RecordPurchaseInput,
+  type RecordPurchaseResult,
+  type RecordStocktakeInput,
+  type RecordStocktakeResult,
+  type RecordWasteOrAdjustInput,
+  type RecordWasteOrAdjustResult,
+  type SaveSupplierInput,
+} from './lib/stockOps'
+import {
   PosDB,
   type CategoryStation,
   type KdsConfig,
@@ -191,6 +205,41 @@ export async function enqueueTestPrint(input: {
   const job = await enqueueTestPrintInDb(db, { actorId }, input)
   engine.kick()
   return job
+}
+
+export async function recordPurchase(input: RecordPurchaseInput): Promise<RecordPurchaseResult> {
+  const actorId = await requireManager('record_purchase')
+  const res = await recordPurchaseInDb(db, { actorId, ...(activeStoreId ? { storeId: activeStoreId } : {}) }, input)
+  engine.kick()
+  return res
+}
+
+export async function recordStocktake(input: RecordStocktakeInput): Promise<RecordStocktakeResult> {
+  const actorId = await requireManager('record_stocktake')
+  const res = await recordStocktakeInDb(db, { actorId, ...(activeStoreId ? { storeId: activeStoreId } : {}) }, input)
+  engine.kick()
+  return res
+}
+
+export async function recordWasteOrAdjust(input: RecordWasteOrAdjustInput): Promise<RecordWasteOrAdjustResult> {
+  const actorId = await requireManager(input.type === 'waste' ? 'record_waste' : 'record_adjust')
+  const res = await recordWasteOrAdjustInDb(db, { actorId, ...(activeStoreId ? { storeId: activeStoreId } : {}) }, input)
+  engine.kick()
+  return res
+}
+
+export async function saveExpiryAlertDays(days: number): Promise<Store> {
+  const actorId = await requireOwner('save_expiry_alert_days')
+  const store = await saveExpiryAlertDaysInDb(db, { actorId, ...(activeStoreId ? { storeId: activeStoreId } : {}) }, days)
+  engine.kick()
+  return store
+}
+
+export async function saveSupplier(input: SaveSupplierInput): Promise<Row> {
+  const actorId = await requireOwner('save_supplier')
+  const row = await saveSupplierInDb(db, { actorId, ...(activeStoreId ? { storeId: activeStoreId } : {}) }, input)
+  engine.kick()
+  return row
 }
 
 export async function softDelete(table: string, row: Row): Promise<void> {

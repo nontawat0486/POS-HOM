@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { cancelBill, sendToKitchen, setOrderDiscount, voidOrderLine } from '../../core'
+import { cancelBill, db, sendToKitchen, setOrderDiscount, voidOrderLine } from '../../core'
 import type { LocalUser } from '../../db/schema'
+import { createBarcodeScanner, findRetailMenuByBarcode } from '../../lib/barcode'
 import { calcOrderTotalsSatang } from '../../lib/orderCommands'
 import { bahtShort, calcPriceRangeSatang, formatPriceRange, type MenuItem } from '../menu/menu'
 import { ModifierModal } from './ModifierModal'
@@ -24,6 +25,7 @@ import {
   saveNewOrderLine,
   type Order,
   type OrderLine,
+  type OrderLineModifier,
   type OrdersSnapshot,
 } from './ordersData'
 
@@ -66,6 +68,115 @@ export function OrderScreen({ user, snap, order, onBack, onPay }: Props) {
     setToast(msg)
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200)
   }
+
+  const anyDialogOpen = Boolean(
+    modalState || voidTarget || showDiscount || showCancelBill || showMoveTable || showSendPrompt,
+  )
+
+  const scanQueueRef = useRef<string[]>([])
+  const scanProcessingRef = useRef(false)
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  const anyDialogOpenRef = useRef(anyDialogOpen)
+  anyDialogOpenRef.current = anyDialogOpen
+  const latestScanCtxRef = useRef({ order, menu: snap.menu, actorId: user.user_id })
+  latestScanCtxRef.current = { order, menu: snap.menu, actorId: user.user_id }
+
+  async function drainScanQueue() {
+    if (scanProcessingRef.current || busyRef.current || anyDialogOpenRef.current) return
+    if (scanQueueRef.current.length === 0) return
+
+    scanProcessingRef.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      while (scanQueueRef.current.length > 0) {
+        const { order: curOrder, menu: curMenu, actorId } = latestScanCtxRef.current
+        if (curOrder.status !== 'open' || anyDialogOpenRef.current) break
+
+        const code = scanQueueRef.current.shift()!
+        const item = findRetailMenuByBarcode(code, curMenu.stockItems, curMenu.menuItems)
+        if (!item || item.active === false) {
+          flash(`ไม่พบสินค้าพร้อมขายสำหรับบาร์โค้ด ${code}`)
+          continue
+        }
+        if (menuRequiresModal(item, curMenu)) {
+          setModalState({ item, line: null })
+          break
+        }
+
+        // Read fresh lines from Dexie so rapid scans of the same barcode increment qty accurately
+        const [freshLines, freshMods] = await Promise.all([
+          db.table('order_lines').toArray() as Promise<OrderLine[]>,
+          db.table('order_line_modifiers').toArray() as Promise<OrderLineModifier[]>,
+        ])
+        const existingLine =
+          freshLines.find(
+            (l) =>
+              !l.deleted_at &&
+              l.order_id === curOrder.id &&
+              l.status === 'new' &&
+              l.menu_item_id === item.id &&
+              !l.variant_id &&
+              !l.sweetness &&
+              !l.spice &&
+              !l.note &&
+              !freshMods.some((m) => !m.deleted_at && m.order_line_id === l.id),
+          ) ?? null
+
+        await saveNewOrderLine({
+          storeId: curOrder.store_id,
+          order: curOrder,
+          existingLine,
+          existingLineModifiers: freshMods,
+          item,
+          variantId: null,
+          variantDeltaSatang: 0,
+          selectedModifierIds: [],
+          modifierDeltaById: new Map(),
+          qty: existingLine ? Number(existingLine.qty) + 1 : 1,
+          sweetness: null,
+          spice: null,
+          note: null,
+          actorId,
+        })
+        flash(`เพิ่ม ${item.name} แล้ว`)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'เพิ่มรายการไม่สำเร็จ')
+    } finally {
+      scanProcessingRef.current = false
+      setBusy(false)
+    }
+  }
+
+  const drainScanQueueRef = useRef(drainScanQueue)
+  drainScanQueueRef.current = drainScanQueue
+
+  useEffect(() => {
+    const scanner = createBarcodeScanner({
+      onScan: (code) => {
+        if (latestScanCtxRef.current.order.status !== 'open' || anyDialogOpenRef.current) return
+        scanQueueRef.current.push(code)
+        void drainScanQueueRef.current()
+      },
+    })
+    const onKeyDown = (e: KeyboardEvent) => {
+      scanner.handleKeyDown(e)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    if (!busy && !anyDialogOpen && scanQueueRef.current.length > 0) {
+      void drainScanQueueRef.current()
+    }
+  }, [busy, anyDialogOpen])
+
+  useEffect(() => {
+    scanQueueRef.current = []
+  }, [order.id])
 
   async function handleMenuTap(item: MenuItem) {
     if (order.status !== 'open' || item.active === false || busy) return

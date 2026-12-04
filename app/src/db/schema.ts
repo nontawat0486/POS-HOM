@@ -160,6 +160,7 @@ export interface Store {
   promptpay_kind: 'phone' | 'national_id' | 'ewallet' | null
   vat_registered: boolean
   kds_config?: KdsConfig
+  expiry_alert_days?: number
   created_at: string
   synced_at?: string
 }

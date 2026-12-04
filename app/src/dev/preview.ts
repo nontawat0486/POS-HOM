@@ -8,6 +8,7 @@ import Dexie from 'dexie'
 import { DEFAULT_KDS_CONFIG, type PosDB, type Row, type SyncConflict } from '../db/schema'
 import { formatBillNo } from '../lib/billNo'
 import { hashPin } from '../lib/pinHash'
+import { localTodayIso } from '../lib/stockOps'
 
 const PREFIX = 'pos-preview'
 
@@ -26,6 +27,7 @@ const S = 'preview-store'
 const U = { owner: 'preview-owner', cashier: 'preview-cashier', server: 'preview-server' }
 const D = { a: 'preview-dev-a', b: 'preview-dev-b' }
 const min = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+const dayOffsetIso = (days: number) => localTodayIso(new Date(Date.now() + days * 86_400_000))
 
 export async function seedPreview(db: PosDB): Promise<void> {
   if (await db.meta.get('preview_seeded')) return
@@ -40,6 +42,7 @@ export async function seedPreview(db: PosDB): Promise<void> {
       promptpay_kind: 'phone',
       vat_registered: false,
       kds_config: DEFAULT_KDS_CONFIG,
+      expiry_alert_days: 7,
       created_at: now,
     })
     const people: {
@@ -94,15 +97,20 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-cat2', store_id: S, name: 'อาหารจานเดียว', station: 'kitchen', sort_order: 2, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-cat3', store_id: S, name: 'เบเกอรี่', station: 'bar', sort_order: 3, active: true, created_at: now, updated_at: now, deleted_at: null },
     ])
+    await db.table('suppliers').bulkPut([
+      { id: 'preview-sup1', store_id: S, name: 'แม็คโคร สาขาเพชรบุรี', phone: '032-401-234', created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-sup2', store_id: S, name: 'ร้านกาแฟคั่วสด เพชรบุรี', phone: '081-987-6543', created_at: now, updated_at: now, deleted_at: null },
+    ])
     await db.table('stock_items').bulkPut([
-      { id: 'preview-s1', store_id: S, name: 'เมล็ดกาแฟ', unit: 'g', barcode: null, reorder_point: 500, avg_cost: 0.8, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
-      { id: 'preview-s2', store_id: S, name: 'นมวัว', unit: 'ml', barcode: null, reorder_point: 2000, avg_cost: 0.05, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s1', store_id: S, name: 'เมล็ดกาแฟคั่วกลาง', unit: 'g', barcode: '8851234000203', reorder_point: 500, avg_cost: 0.8, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s2', store_id: S, name: 'นมสดพาสเจอร์ไรส์', unit: 'ml', barcode: '8851234000104', reorder_point: 2000, avg_cost: 0.06, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-s3', store_id: S, name: 'นมโอ๊ต', unit: 'ml', barcode: null, reorder_point: 1000, avg_cost: 0.1, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-s4', store_id: S, name: 'น้ำแข็ง', unit: 'g', barcode: null, reorder_point: 3000, avg_cost: 0.01, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-s5', store_id: S, name: 'ข้าวสวย', unit: 'g', barcode: null, reorder_point: 3000, avg_cost: 0.03, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-s6', store_id: S, name: 'กุ้งสด', unit: 'g', barcode: null, reorder_point: 1000, avg_cost: 0.3, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
-      { id: 'preview-s7', store_id: S, name: 'ชีสเค้ก (ชิ้น)', unit: 'ชิ้น', barcode: null, reorder_point: 4, avg_cost: 35, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s7', store_id: S, name: 'ชีสเค้ก (ชิ้น)', unit: 'ชิ้น', barcode: '8851234000302', reorder_point: 4, avg_cost: 35, track_expiry: true, active: true, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-s8', store_id: S, name: 'ผงมัทฉะ', unit: 'g', barcode: null, reorder_point: 300, avg_cost: 2.5, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-s9', store_id: S, name: 'น้ำดื่มหอมพริบพรี 600 มล.', unit: 'ขวด', barcode: '8851234000012', reorder_point: 12, avg_cost: 6, track_expiry: false, active: true, created_at: now, updated_at: now, deleted_at: null },
     ])
     await db.table('menu_items').bulkPut([
       { id: 'preview-m1', store_id: S, category_id: 'preview-cat2', name: 'ข้าวผัดกุ้ง', kind: 'made', retail_stock_item_id: null, base_price: 65, active: true, sort_order: 1, created_at: now, updated_at: now, deleted_at: null },
@@ -111,6 +119,7 @@ export async function seedPreview(db: PosDB): Promise<void> {
       { id: 'preview-m4', store_id: S, category_id: 'preview-cat3', name: 'ชีสเค้ก', kind: 'retail', retail_stock_item_id: 'preview-s7', base_price: 85, active: true, sort_order: 4, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-m5', store_id: S, category_id: 'preview-cat2', name: 'กะเพราหมูสับ', kind: 'made', retail_stock_item_id: null, base_price: 60, active: true, sort_order: 5, created_at: now, updated_at: now, deleted_at: null },
       { id: 'preview-m6', store_id: S, category_id: 'preview-cat1', name: 'มัทฉะลาเต้', kind: 'made', retail_stock_item_id: null, base_price: 70, active: false, sort_order: 6, created_at: now, updated_at: now, deleted_at: null },
+      { id: 'preview-m7', store_id: S, category_id: 'preview-cat1', name: 'น้ำดื่มหอมพริบพรี 600 มล.', kind: 'retail', retail_stock_item_id: 'preview-s9', base_price: 15, active: true, sort_order: 7, created_at: now, updated_at: now, deleted_at: null },
     ])
     await db.table('item_variants').bulkPut([
       { id: 'preview-v1', store_id: S, menu_item_id: 'preview-m2', name: 'ปกติ', price_delta: 0, active: true, created_at: now, updated_at: now, deleted_at: null },
@@ -171,14 +180,15 @@ export async function seedPreview(db: PosDB): Promise<void> {
     })
 
     await db.table('stock_movements').bulkPut([
-      { id: 'preview-sm-init1', store_id: S, stock_item_id: 'preview-s1', type: 'purchase', qty: 2000, unit_cost: 0.8, created_by: U.owner, created_at: min(300) },
-      { id: 'preview-sm-init2', store_id: S, stock_item_id: 'preview-s2', type: 'purchase', qty: 5000, unit_cost: 0.05, created_by: U.owner, created_at: min(300) },
+      { id: 'preview-sm-init1', store_id: S, stock_item_id: 'preview-s1', type: 'purchase', qty: 320, unit_cost: 0.8, created_by: U.owner, created_at: min(300) },
+      { id: 'preview-sm-init2', store_id: S, stock_item_id: 'preview-s2', type: 'purchase', qty: 1500, unit_cost: 0.06, expires_on: dayOffsetIso(3), created_by: U.owner, created_at: min(300) },
       { id: 'preview-sm-init3', store_id: S, stock_item_id: 'preview-s3', type: 'purchase', qty: 2000, unit_cost: 0.1, created_by: U.owner, created_at: min(300) },
       { id: 'preview-sm-init4', store_id: S, stock_item_id: 'preview-s4', type: 'purchase', qty: 5000, unit_cost: 0.01, created_by: U.owner, created_at: min(300) },
       { id: 'preview-sm-init5', store_id: S, stock_item_id: 'preview-s5', type: 'purchase', qty: 5000, unit_cost: 0.03, created_by: U.owner, created_at: min(300) },
-      { id: 'preview-sm-init6', store_id: S, stock_item_id: 'preview-s6', type: 'purchase', qty: 2000, unit_cost: 0.3, created_by: U.owner, created_at: min(300) },
-      { id: 'preview-sm-init7', store_id: S, stock_item_id: 'preview-s7', type: 'purchase', qty: 12, unit_cost: 35, created_by: U.owner, created_at: min(300) },
+      { id: 'preview-sm-init6', store_id: S, stock_item_id: 'preview-s6', type: 'purchase', qty: 2000, unit_cost: 0.3, expires_on: dayOffsetIso(14), created_by: U.owner, created_at: min(300) },
+      { id: 'preview-sm-init7', store_id: S, stock_item_id: 'preview-s7', type: 'purchase', qty: 12, unit_cost: 35, expires_on: dayOffsetIso(2), created_by: U.owner, created_at: min(300) },
       { id: 'preview-sm-init8', store_id: S, stock_item_id: 'preview-s8', type: 'purchase', qty: 500, unit_cost: 2.5, created_by: U.owner, created_at: min(300) },
+      { id: 'preview-sm-init9', store_id: S, stock_item_id: 'preview-s9', type: 'purchase', qty: 36, unit_cost: 6, created_by: U.owner, created_at: min(300) },
       { id: 'preview-sm-l6', store_id: S, stock_item_id: 'preview-s7', type: 'sale', qty: -1, unit_cost: 35, ref_table: 'order_lines', ref_id: 'preview-l6', created_by: U.server, created_at: min(20) },
     ])
 

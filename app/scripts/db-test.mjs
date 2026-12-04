@@ -989,9 +989,143 @@ console.log('0011 KDS stations, kds_config, and print_jobs')
     `update print_jobs set deleted_at = now() where id = '${PJ_B}'`)
 }
 
+console.log('0012 stock ops, weighted avg_cost trigger & expiry_alert_days')
+{
+  // stores.expiry_alert_days default, range check (1-90), and owner-only update RLS
+  await eq('server reads default expiry_alert_days = 7', 'server',
+    `select expiry_alert_days from stores where id = '${s}'`, 7)
+  await eq('cashier reads default expiry_alert_days = 7', 'cashier',
+    `select expiry_alert_days from stores where id = '${s}'`, 7)
+  await denied('server cannot update expiry_alert_days', 'server',
+    `update stores set expiry_alert_days = 14 where id = '${s}'`)
+  await denied('cashier cannot update expiry_alert_days', 'cashier',
+    `update stores set expiry_alert_days = 14 where id = '${s}'`)
+  await refused('expiry_alert_days = 0 rejected', 'owner',
+    `update stores set expiry_alert_days = 0 where id = '${s}'`, /stores_expiry_alert_days_chk/)
+  await refused('expiry_alert_days = 91 rejected', 'owner',
+    `update stores set expiry_alert_days = 91 where id = '${s}'`, /stores_expiry_alert_days_chk/)
+  await ok('owner updates expiry_alert_days to 14', 'owner',
+    `update stores set expiry_alert_days = 14 where id = '${s}'`)
+  await eq('expiry_alert_days persisted as 14', 'cashier',
+    `select expiry_alert_days from stores where id = '${s}'`, 14)
+
+  const SI1 = '92000000-0000-0000-0000-000000000001'
+  const SI2 = '92000000-0000-0000-0000-000000000002'
+  const SUP1 = '93000000-0000-0000-0000-000000000001'
+  const PUR1 = '94000000-0000-0000-0000-000000000001'
+  const PUR2 = '94000000-0000-0000-0000-000000000002'
+  const PL1 = '95000000-0000-0000-0000-000000000001'
+  const PL2 = '95000000-0000-0000-0000-000000000002'
+  const PL3 = '95000000-0000-0000-0000-000000000003'
+  const PL4 = '95000000-0000-0000-0000-000000000004'
+  const SM1 = '96000000-0000-0000-0000-000000000001'
+  const SM2 = '96000000-0000-0000-0000-000000000002'
+  const SM3 = '96000000-0000-0000-0000-000000000003'
+
+  await ok('owner creates stock items for 0012 test', 'owner',
+    `insert into stock_items (id, store_id, name, unit, avg_cost, track_expiry) values
+      ('${SI1}','${s}','น้ำเชื่อม','ml',10.0000,true),
+      ('${SI2}','${s}','พุดดิ้ง','ชิ้น',50.0000,true)`)
+  await ok('owner creates supplier', 'owner',
+    `insert into suppliers (id, store_id, name, phone) values ('${SUP1}','${s}','ร้านส่งเอ','0811112222')`)
+  await denied('cashier cannot update stock_items.avg_cost directly', 'cashier',
+    `update stock_items set avg_cost = 99 where id = '${SI1}'`)
+
+  // Zero starting stock: owner purchase resets avg_cost to new.unit_cost
+  await ok('owner creates purchase header', 'owner',
+    `insert into purchases (id, store_id, supplier_id, purchased_on, created_by) values ('${PUR1}','${s}','${SUP1}','2026-12-04','${U.owner}')`)
+  await ok('owner creates purchase line 1', 'owner',
+    `insert into purchase_lines (id, store_id, purchase_id, stock_item_id, qty, unit_cost, expires_on) values ('${PL1}','${s}','${PUR1}','${SI1}',5,24.5000,'2026-12-20')`)
+  await ok('owner purchase movement (prev_qty = 0 -> resets avg_cost to 24.5000)', 'owner',
+    `insert into stock_movements (id, store_id, stock_item_id, type, qty, unit_cost, expires_on, ref_table, ref_id, created_by)
+     values ('${SM1}','${s}','${SI1}','purchase',5,24.5000,'2026-12-20','purchase_lines','${PL1}','${U.owner}')`)
+  await eq('SI1 avg_cost reset to 24.5000', 'cashier',
+    `select avg_cost::text from stock_items where id = '${SI1}'`, '24.5000')
+
+  // Positive starting stock: cashier purchase updates avg_cost atomically via SECURITY DEFINER trigger
+  await ok('cashier creates purchase header', 'cashier',
+    `insert into purchases (id, store_id, supplier_id, purchased_on, created_by) values ('${PUR2}','${s}',null,'2026-12-04','${U.cashier}')`)
+  await ok('cashier creates purchase line 2', 'cashier',
+    `insert into purchase_lines (id, store_id, purchase_id, stock_item_id, qty, unit_cost, expires_on) values ('${PL2}','${s}','${PUR2}','${SI1}',10,30.0000,'2026-12-25')`)
+  await ok('cashier purchase movement updates avg_cost via trigger', 'cashier',
+    `insert into stock_movements (id, store_id, stock_item_id, type, qty, unit_cost, expires_on, ref_table, ref_id, created_by)
+     values ('${SM2}','${s}','${SI1}','purchase',10,30.0000,'2026-12-25','purchase_lines','${PL2}','${U.cashier}')`)
+  // (5 * 24.5000 + 10 * 30.0000) / 15 = 422.5 / 15 = 28.1667
+  await eq('SI1 avg_cost weighted avg = 28.1667 after cashier purchase', 'owner',
+    `select avg_cost::text from stock_items where id = '${SI1}'`, '28.1667')
+
+  // Offline resend via ON CONFLICT DO NOTHING must not fire trigger again
+  await ok('cashier offline resend of purchase movement (ON CONFLICT DO NOTHING) succeeds', 'cashier',
+    `insert into stock_movements (id, store_id, stock_item_id, type, qty, unit_cost, expires_on, ref_table, ref_id, created_by)
+     values ('${SM2}','${s}','${SI1}','purchase',10,30.0000,'2026-12-25','purchase_lines','${PL2}','${U.cashier}')
+     on conflict (id) do nothing`)
+  await eq('SI1 avg_cost unchanged at 28.1667 after duplicate resend', 'owner',
+    `select avg_cost::text from stock_items where id = '${SI1}'`, '28.1667')
+
+  // Zero-cost bonus purchase (unit_cost = 0) reduces weighted avg properly
+  await ok('cashier purchase line 3 with unit_cost = 0', 'cashier',
+    `insert into purchase_lines (id, store_id, purchase_id, stock_item_id, qty, unit_cost) values ('${PL3}','${s}','${PUR2}','${SI1}',5,0)`)
+  await ok('cashier purchase movement with unit_cost = 0', 'cashier',
+    `insert into stock_movements (id, store_id, stock_item_id, type, qty, unit_cost, ref_table, ref_id, created_by)
+     values ('${SM3}','${s}','${SI1}','purchase',5,0,'purchase_lines','${PL3}','${U.cashier}')`)
+  // (15 * 28.1667 + 5 * 0) / 20 = 422.5005 / 20 = 21.125025 -> 21.1250
+  await eq('SI1 avg_cost = 21.1250 after zero-cost bonus', 'owner',
+    `select avg_cost::text from stock_items where id = '${SI1}'`, '21.1250')
+
+  // Negative starting stock: sale -3 then cashier purchase +10 @ 40 -> resets avg_cost to 40.0000
+  await ok('server sells 3 of SI2 (negative stock -3)', 'server',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, ref_table, ref_id, created_by)
+     values ('${s}','${SI2}','sale',-3,'order_lines','${L1}','${U.server}')`)
+  await ok('cashier purchase line 4 on SI2', 'cashier',
+    `insert into purchase_lines (id, store_id, purchase_id, stock_item_id, qty, unit_cost) values ('${PL4}','${s}','${PUR2}','${SI2}',10,40.0000)`)
+  await ok('cashier purchase on negative stock resets avg_cost to 40.0000', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, unit_cost, ref_table, ref_id, created_by)
+     values ('${s}','${SI2}','purchase',10,40.0000,'purchase_lines','${PL4}','${U.cashier}')`)
+  await eq('SI2 avg_cost reset to 40.0000 from negative stock', 'owner',
+    `select avg_cost::text from stock_items where id = '${SI2}'`, '40.0000')
+
+  // stock_movements constraints & role permissions for waste / adjust / stocktake / purchase
+  await ok('cashier records waste (-2)', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason, created_by) values ('${s}','${SI2}','waste',-2,'หมดอายุ','${U.cashier}')`)
+  await refused('waste qty = 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','waste',0,'เสีย')`, /stock_movements_qty_sign/)
+  await refused('waste qty > 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','waste',2,'เสีย')`, /stock_movements_qty_sign/)
+  await refused('purchase qty = 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, unit_cost) values ('${s}','${SI2}','purchase',0,10)`, /stock_movements_qty_sign/)
+  await refused('purchase qty < 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, unit_cost) values ('${s}','${SI2}','purchase',-1,10)`, /stock_movements_qty_sign/)
+  await refused('negative unit_cost rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, unit_cost) values ('${s}','${SI2}','purchase',1,-0.01)`, /stock_movements_unit_cost_chk/)
+  await ok('cashier records positive adjust (+2)', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason, created_by) values ('${s}','${SI2}','adjust',2,'นับเกิน','${U.cashier}')`)
+  await ok('cashier records negative adjust (-1)', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason, created_by) values ('${s}','${SI2}','adjust',-1,'ทำหก','${U.cashier}')`)
+  await refused('adjust qty = 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','adjust',0,'ไม่เปลี่ยน')`, /stock_movements_qty_sign/)
+  await ok('cashier records stocktake (+1)', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason, created_by) values ('${s}','${SI2}','stocktake',1,'นับสต็อก','${U.cashier}')`)
+  await refused('stocktake qty = 0 rejected', 'cashier',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','stocktake',0,'นับสต็อก')`, /stock_movements_qty_sign/)
+  await denied('server cannot insert waste movement', 'server',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','waste',-1,'เสีย')`)
+  await denied('server cannot insert adjust movement', 'server',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','adjust',1,'ปรับ')`)
+  await denied('server cannot insert stocktake movement', 'server',
+    `insert into stock_movements (store_id, stock_item_id, type, qty, reason) values ('${s}','${SI2}','stocktake',1,'นับ')`)
+
+  // Trigger function execute privileges revoked from all client roles
+  await refused('owner cannot call update_avg_cost_on_purchase directly', 'owner',
+    `select update_avg_cost_on_purchase()`, /permission denied/)
+  await refused('cashier cannot call update_avg_cost_on_purchase directly', 'cashier',
+    `select update_avg_cost_on_purchase()`, /permission denied/)
+  await refused('server cannot call update_avg_cost_on_purchase directly', 'server',
+    `select update_avg_cost_on_purchase()`, /permission denied/)
+}
+
 console.log('anon')
 await db.exec(`set role anon`)
-for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads stores', 'select kds_config from stores'], ['anon reads print_jobs', 'select * from print_jobs'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()']]) {
+for (const [n, q] of [['anon reads orders', 'select * from orders'], ['anon reads stores', 'select kds_config, expiry_alert_days from stores'], ['anon reads print_jobs', 'select * from print_jobs'], ['anon reads profiles username', 'select username from profiles'], ['anon calls current_store_id', 'select current_store_id()'], ['anon calls bootstrap_store', `select bootstrap_store('x','y')`], ['anon calls create_staff_profile_from_auth', 'select create_staff_profile_from_auth()'], ['anon calls staff_profile_trigger_ready', 'select staff_profile_trigger_ready()'], ['anon calls update_avg_cost_on_purchase', 'select update_avg_cost_on_purchase()']]) {
   try { await db.query(q); fail++; console.log('  FAIL', n, '=> was allowed') } catch (e) { pass++; console.log('  ok  ', n, '=>', e.message) }
 }
 await db.exec(`reset role`)
@@ -1004,7 +1138,15 @@ async function refusedFile(name, file, re) {
     if (re.test(e.message)) { pass++; console.log('  ok  ', name, '=>', e.message) } else { fail++; console.log('  FAIL', name, '=> wrong error:', e.message) }
   }
 }
-console.log('rollbacks: 0011, 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+console.log('rollbacks: 0012, 0011, 0010, 0009, then 0008, then 0007, then 0006, then 0005')
+try { await db.exec(sql('docs/rollback/0012_stock_ops.down.sql')); pass++; console.log('  ok   0012 rollback runs') }
+catch (e) { fail++; console.log('  FAIL 0012 rollback runs =>', e.message) }
+await eq('0012 column, trigger, function, and constraints gone', null,
+  `select (not exists (select 1 from information_schema.columns where table_name='stores' and column_name='expiry_alert_days')
+    and not exists (select 1 from pg_constraint where conname in ('stores_expiry_alert_days_chk','stock_movements_unit_cost_chk'))
+    and to_regprocedure('public.update_avg_cost_on_purchase()') is null
+    and not exists (select 1 from pg_trigger where tgname = 'trg_stock_movements_avg_cost'))::text`, 'true')
+await ok('stores still readable after 0012 rollback', 'server', `select id, name, kds_config from stores where id = '${s}'`)
 await refusedFile('0011 rollback refuses while step 5 print_jobs exist', 'docs/rollback/0011_kds_stations.down.sql', /step 5 print_jobs exist/)
 // Test only: clean step 5 print_jobs before verifying 0011 -> 0010 rollback
 await db.exec(`delete from print_jobs where kind in ('bar_ticket', 'test')`)

@@ -15,6 +15,7 @@ import { MenuPage } from './features/menu/MenuPage'
 import { OrdersFlow } from './features/orders/OrdersFlow'
 import { ReviewPage, type ReviewTab } from './features/review/ReviewPage'
 import { useReviewCounts } from './features/review/useReview'
+import { StockPage } from './features/stock/StockPage'
 import { SyncIssuesPage } from './features/sync/SyncIssuesPage'
 import { useActiveUser, useActiveUserId, useDeviceUsers } from './hooks'
 
@@ -96,7 +97,7 @@ function Main() {
   return <Shell user={user} device={device} />
 }
 
-type Page = 'home' | 'orders' | 'kds' | 'menu' | 'staff' | 'sync' | 'review'
+type Page = 'home' | 'orders' | 'kds' | 'stock' | 'menu' | 'staff' | 'sync' | 'review'
 
 function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const [page, setPage] = useState<Page>('home')
@@ -105,12 +106,15 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
   const review = useReviewCounts()
   // Role checks here only hide buttons; the database enforces the real rules
   const isOwner = user.role === 'owner'
+  const isManager = isOwner || user.role === 'cashier'
   const ownerOnly = page === 'menu' || page === 'staff' || page === 'review'
-  const activePage: Page = !isOwner && ownerOnly ? 'home' : page
+  const managerOnly = page === 'stock'
+  const blocked = (!isOwner && ownerOnly) || (!isManager && managerOnly)
+  const activePage: Page = blocked ? 'home' : page
 
   useEffect(() => {
-    if (!isOwner && ownerOnly) setPage('home')
-  }, [isOwner, ownerOnly])
+    if (blocked) setPage('home')
+  }, [blocked])
 
   useEffect(() => {
     if (activePage !== 'menu') setEditingMenu(false)
@@ -126,14 +130,18 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
     <div className="shell">
       <StatusBar user={user} device={device} onShowIssues={() => setPage('sync')} onShowReview={openReview} />
       <main className="content">
-        {activePage !== 'home' && activePage !== 'orders' && activePage !== 'kds' && !(activePage === 'menu' && editingMenu) && (
-          <div className="page">
-            <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
-              <Icon name="left" />
-              กลับหน้าหลัก
-            </button>
-          </div>
-        )}
+        {activePage !== 'home' &&
+          activePage !== 'orders' &&
+          activePage !== 'kds' &&
+          activePage !== 'stock' &&
+          !(activePage === 'menu' && editingMenu) && (
+            <div className="page">
+              <button type="button" className="btn btn-back" onClick={() => setPage('home')}>
+                <Icon name="left" />
+                กลับหน้าหลัก
+              </button>
+            </div>
+          )}
         {activePage === 'home' && (
           <section className="page">
             <h1>หน้าหลัก</h1>
@@ -145,7 +153,14 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
                 note={isOwner ? 'คิวอาหาร เครื่องดื่ม ตั้งค่าสถานี' : 'คิวอาหารและเครื่องดื่ม'}
                 onClick={() => setPage('kds')}
               />
-              <Tile icon="box" label="สต็อก" />
+              {isManager && (
+                <Tile
+                  icon="box"
+                  label="สต็อก"
+                  note="ยอดคงเหลือ รับซื้อเข้า นับสต็อก ของเสีย"
+                  onClick={() => setPage('stock')}
+                />
+              )}
               <Tile icon="chart" label="รายงาน" />
               {isOwner && <Tile icon="book" label="จัดการเมนู" note="เมนู หมวดหมู่ ตัวเลือก สูตร" onClick={() => setPage('menu')} />}
               {isOwner && <Tile icon="users" label="พนักงาน" note="เพิ่มคน รีเซ็ต PIN" onClick={() => setPage('staff')} />}
@@ -164,6 +179,7 @@ function Shell({ user, device }: { user: LocalUser; device: DeviceInfo }) {
         )}
         {activePage === 'orders' && <OrdersFlow user={user} device={device} onBackHome={() => setPage('home')} />}
         {activePage === 'kds' && <KdsPage user={user} onBackHome={() => setPage('home')} />}
+        {activePage === 'stock' && isManager && <StockPage user={user} onBackHome={() => setPage('home')} />}
         {activePage === 'menu' && isOwner && <MenuPage user={user} onEditingChange={setEditingMenu} />}
         {activePage === 'staff' && isOwner && <StaffPage user={user} />}
         {activePage === 'sync' && <SyncIssuesPage role={user.role} />}
